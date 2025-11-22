@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import { ethers } from 'ethers';
 import { formatTokenAmount, parseTokenAmount } from '../utils/contractHelpers';
 import { getEtherscanUrl } from '../utils/constants';
 import DiplomaManagerArtifact from '../contracts/DiplomaManager.json';
