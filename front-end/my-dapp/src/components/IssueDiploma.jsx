@@ -1,0 +1,356 @@
+import React, { useState, useEffect } from 'react';
+import { ethers } from 'ethers';
+import { formatTokenAmount, createDiplomaMetadata } from '../utils/contractHelpers';
+import { uploadFileToIPFS, uploadMetadataToIPFS } from '../services/ipfsService';
+import { getEtherscanUrl } from '../utils/constants';
+
+const IssueDiploma = ({ 
+  account,
+  issueDiploma, 
+  getIssuancePrice,
+  getEDUBalance,
+  getAllowance,
+  isCorrectNetwork
+}) => {
+  const [formData, setFormData] = useState({
+    recipientAddress: '',
+    studentName: '',
+    courseName: '',
+    institution: '',
+    diplomaId: '',
+    issueDate: new Date().toISOString().split('T')[0],
+  });
+  const [diplomaFile, setDiplomaFile] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [currentStep, setCurrentStep] = useState('');
+  const [txHash, setTxHash] = useState('');
+  const [tokenId, setTokenId] = useState('');
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+  const [issuancePrice, setIssuancePrice] = useState('0');
+  const [balance, setBalance] = useState('0');
+  const [allowance, setAllowance] = useState('0');
+
+  // Fetch price, balance, and allowance
+  useEffect(() => {
+    const fetchData = async () => {
+      if (!account || !isCorrectNetwork) return;
+
+      try {
+        const price = await getIssuancePrice();
+        setIssuancePrice(formatTokenAmount(price));
+
+        const bal = await getEDUBalance(account);
+        setBalance(formatTokenAmount(bal));
+
+        // Import DiplomaManager address
+        const DiplomaManagerArtifact = require('../contracts/DiplomaManager.json');
+        const allow = await getAllowance(account, DiplomaManagerArtifact.address);
+        setAllowance(formatTokenAmount(allow));
+      } catch (err) {
+        console.error('Error fetching data:', err);
+      }
+    };
+
+    fetchData();
+  }, [account, getIssuancePrice, getEDUBalance, getAllowance, isCorrectNetwork]);
+
+  const handleInputChange = (e) => {
+    const { name, value } = e.target;
+    setFormData(prev => ({
+      ...prev,
+      [name]: value
+    }));
+  };
+
+  const handleFileChange = (e) => {
+    const file = e.target.files[0];
+    if (file) {
+      // Check file size (max 10MB)
+      if (file.size > 10 * 1024 * 1024) {
+        setError('File size must be less than 10MB');
+        return;
+      }
+      setDiplomaFile(file);
+      setError('');
+    }
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    
+    // Validation
+    if (!ethers.isAddress(formData.recipientAddress)) {
+      setError('Invalid recipient address');
+      return;
+    }
+
+    if (!formData.studentName || !formData.courseName || !formData.institution) {
+      setError('Please fill in all required fields');
+      return;
+    }
+
+    // Check balance and allowance
+    const priceFloat = parseFloat(issuancePrice);
+    const balanceFloat = parseFloat(balance);
+    const allowanceFloat = parseFloat(allowance);
+
+    if (balanceFloat < priceFloat) {
+      setError(`Insufficient EDU balance. You need ${priceFloat} EDU but have ${balanceFloat.toFixed(2)} EDU`);
+      return;
+    }
+
+    if (allowanceFloat < priceFloat) {
+      setError(`Insufficient allowance. Please approve at least ${priceFloat} EDU tokens first.`);
+      return;
+    }
+
+    setLoading(true);
+    setError('');
+    setSuccess('');
+    setTxHash('');
+    setTokenId('');
+
+    try {
+      // Step 1: Upload diploma file to IPFS (if provided)
+      let diplomaIpfsUri = '';
+      if (diplomaFile) {
+        setCurrentStep('Uploading diploma file to IPFS...');
+        const fileCid = await uploadFileToIPFS(diplomaFile);
+        diplomaIpfsUri = `ipfs://${fileCid}`;
+        console.log('Diploma file uploaded:', diplomaIpfsUri);
+      }
+
+      // Step 2: Create metadata
+      setCurrentStep('Creating diploma metadata...');
+      const metadata = createDiplomaMetadata({
+        ...formData,
+        imageIpfsUri: diplomaIpfsUri,
+      });
+      console.log('Metadata created:', metadata);
+
+      // Step 3: Upload metadata to IPFS
+      setCurrentStep('Uploading metadata to IPFS...');
+      const metadataCid = await uploadMetadataToIPFS(metadata);
+      const metadataUri = `ipfs://${metadataCid}`;
+      console.log('Metadata uploaded:', metadataUri);
+
+      // Step 4: Issue diploma on blockchain
+      setCurrentStep('Issuing diploma on blockchain...');
+      const result = await issueDiploma(formData.recipientAddress, metadataUri);
+      
+      setTxHash(result.receipt.hash);
+      setTokenId(result.tokenId ? result.tokenId.toString() : 'N/A');
+      setSuccess('Diploma issued successfully!');
+      
+      // Reset form
+      setFormData({
+        recipientAddress: '',
+        studentName: '',
+        courseName: '',
+        institution: '',
+        diplomaId: '',
+        issueDate: new Date().toISOString().split('T')[0],
+      });
+      setDiplomaFile(null);
+      
+      // Reset file input
+      const fileInput = document.getElementById('diplomaFile');
+      if (fileInput) fileInput.value = '';
+
+    } catch (err) {
+      console.error('Error issuing diploma:', err);
+      setError(err.message || 'Failed to issue diploma');
+    } finally {
+      setLoading(false);
+      setCurrentStep('');
+    }
+  };
+
+  if (!isCorrectNetwork) {
+    return (
+      <div className="issue-diploma">
+        <div className="alert alert-warning">
+          <p>⚠️ Please switch to Sepolia network to issue diplomas</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="issue-diploma">
+      <h2>🎓 Issue Diploma</h2>
+      <p className="section-description">
+        Issue a new diploma NFT with metadata stored on IPFS
+      </p>
+
+      <div className="price-info-card">
+        <div className="info-row">
+          <span className="label">Issuance Price:</span>
+          <span className="value">{parseFloat(issuancePrice).toFixed(2)} EDU</span>
+        </div>
+        <div className="info-row">
+          <span className="label">Your Balance:</span>
+          <span className={`value ${parseFloat(balance) >= parseFloat(issuancePrice) ? 'sufficient' : 'insufficient'}`}>
+            {parseFloat(balance).toFixed(2)} EDU
+          </span>
+        </div>
+        <div className="info-row">
+          <span className="label">Your Allowance:</span>
+          <span className={`value ${parseFloat(allowance) >= parseFloat(issuancePrice) ? 'sufficient' : 'insufficient'}`}>
+            {parseFloat(allowance).toFixed(2)} EDU
+          </span>
+        </div>
+      </div>
+
+      <form onSubmit={handleSubmit} className="diploma-form">
+        <div className="form-group">
+          <label htmlFor="recipientAddress">Recipient Wallet Address *</label>
+          <input
+            type="text"
+            id="recipientAddress"
+            name="recipientAddress"
+            value={formData.recipientAddress}
+            onChange={handleInputChange}
+            placeholder="0x..."
+            required
+            disabled={loading}
+          />
+        </div>
+
+        <div className="form-row">
+          <div className="form-group">
+            <label htmlFor="studentName">Student Name *</label>
+            <input
+              type="text"
+              id="studentName"
+              name="studentName"
+              value={formData.studentName}
+              onChange={handleInputChange}
+              placeholder="John Doe"
+              required
+              disabled={loading}
+            />
+          </div>
+
+          <div className="form-group">
+            <label htmlFor="diplomaId">Diploma ID *</label>
+            <input
+              type="text"
+              id="diplomaId"
+              name="diplomaId"
+              value={formData.diplomaId}
+              onChange={handleInputChange}
+              placeholder="CERT-2025-001"
+              required
+              disabled={loading}
+            />
+          </div>
+        </div>
+
+        <div className="form-group">
+          <label htmlFor="courseName">Course/Program Name *</label>
+          <input
+            type="text"
+            id="courseName"
+            name="courseName"
+            value={formData.courseName}
+            onChange={handleInputChange}
+            placeholder="Bachelor of Computer Science"
+            required
+            disabled={loading}
+          />
+        </div>
+
+        <div className="form-group">
+          <label htmlFor="institution">Institution Name *</label>
+          <input
+            type="text"
+            id="institution"
+            name="institution"
+            value={formData.institution}
+            onChange={handleInputChange}
+            placeholder="University Name"
+            required
+            disabled={loading}
+          />
+        </div>
+
+        <div className="form-group">
+          <label htmlFor="issueDate">Issue Date *</label>
+          <input
+            type="date"
+            id="issueDate"
+            name="issueDate"
+            value={formData.issueDate}
+            onChange={handleInputChange}
+            required
+            disabled={loading}
+          />
+        </div>
+
+        <div className="form-group">
+          <label htmlFor="diplomaFile">Diploma File (PDF/Image - Optional)</label>
+          <input
+            type="file"
+            id="diplomaFile"
+            accept=".pdf,.jpg,.jpeg,.png"
+            onChange={handleFileChange}
+            disabled={loading}
+          />
+          <small className="form-hint">
+            Upload a PDF or image of the diploma (max 10MB)
+          </small>
+          {diplomaFile && (
+            <div className="file-preview">
+              📄 {diplomaFile.name} ({(diplomaFile.size / 1024).toFixed(2)} KB)
+            </div>
+          )}
+        </div>
+
+        <button 
+          type="submit" 
+          className="btn btn-primary btn-lg"
+          disabled={loading}
+        >
+          {loading ? (
+            <>
+              <span className="spinner"></span>
+              {currentStep || 'Processing...'}
+            </>
+          ) : (
+            'Issue Diploma'
+          )}
+        </button>
+      </form>
+
+      {error && (
+        <div className="alert alert-error">
+          <p>❌ {error}</p>
+        </div>
+      )}
+
+      {success && (
+        <div className="alert alert-success">
+          <p>✅ {success}</p>
+          <div className="success-details">
+            {tokenId && <p><strong>Token ID:</strong> {tokenId}</p>}
+            {txHash && (
+              <a 
+                href={getEtherscanUrl(txHash, 'tx')}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="tx-link"
+              >
+                View Transaction →
+              </a>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default IssueDiploma;
+

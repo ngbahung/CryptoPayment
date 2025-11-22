@@ -1,0 +1,39 @@
+// Network Configuration
+export const SEPOLIA_NETWORK = {
+  chainId: '0xaa36a7', // 11155111 in hex
+  chainIdDecimal: 11155111,
+  chainName: 'Sepolia Test Network',
+  nativeCurrency: {
+    name: 'Sepolia ETH',
+    symbol: 'ETH',
+    decimals: 18,
+  },
+  rpcUrls: ['https://sepolia.infura.io/v3/'],
+  blockExplorerUrls: ['https://sepolia.etherscan.io/'],
+};
+
+// Contract Addresses (will be updated after deployment)
+export const CONTRACTS = {
+  EDU_TOKEN: '', // Will be filled from deployed-addresses.json
+  DIPLOMA_MANAGER: '', // Will be filled from deployed-addresses.json
+};
+
+// IPFS Configuration
+export const IPFS_GATEWAY = 'https://gateway.pinata.cloud/ipfs/';
+export const BACKEND_API_URL = 'http://localhost:3001/api'; // Update with your backend URL
+
+// UI Constants
+export const DIPLOMA_ISSUANCE_PRICE = '100'; // EDU tokens
+
+// Block Explorer
+export const getEtherscanUrl = (address, type = 'address') => {
+  return `https://sepolia.etherscan.io/${type}/${address}`;
+};
+
+export const getIpfsUrl = (cid) => {
+  if (cid.startsWith('ipfs://')) {
+    return cid.replace('ipfs://', IPFS_GATEWAY);
+  }
+  return `${IPFS_GATEWAY}${cid}`;
+};
+
