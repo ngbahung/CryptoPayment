@@ -35,4 +35,13 @@ export default defineConfig({
       accounts: [configVariable("SEPOLIA_PRIVATE_KEY")],
     },
   },
+  etherscan: {
+    apiKey: {
+      sepolia: configVariable("ETHERSCAN_API_KEY", { optional: true }),
+    },
+  },
+  gasReporter: {
+    enabled: true,
+    currency: "USD",
+  },
 });
