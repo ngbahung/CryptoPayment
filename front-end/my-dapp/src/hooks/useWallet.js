@@ -1,12 +1,11 @@
 import { useState, useEffect, useCallback } from 'react';
-import { ethers } from 'ethers';
+import Web3 from 'web3';
 import { SEPOLIA_NETWORK } from '../utils/constants';
 
 const useWallet = () => {
   const [account, setAccount] = useState(null);
   const [chainId, setChainId] = useState(null);
-  const [provider, setProvider] = useState(null);
-  const [signer, setSigner] = useState(null);
+  const [web3, setWeb3] = useState(null);
   const [isConnected, setIsConnected] = useState(false);
   const [isCorrectNetwork, setIsCorrectNetwork] = useState(false);
   const [error, setError] = useState(null);
@@ -18,11 +17,11 @@ const useWallet = () => {
   }, []);
 
   // Update balance
-  const updateBalance = useCallback(async (address, provider) => {
-    if (!address || !provider) return;
+  const updateBalance = useCallback(async (address, web3Instance) => {
+    if (!address || !web3Instance) return;
     try {
-      const balance = await provider.getBalance(address);
-      setBalance(ethers.formatEther(balance));
+      const balance = await web3Instance.eth.getBalance(address);
+      setBalance(web3Instance.utils.fromWei(balance, 'ether'));
     } catch (error) {
       console.error('Error fetching balance:', error);
     }
@@ -51,22 +50,20 @@ const useWallet = () => {
         method: 'eth_requestAccounts',
       });
 
-      // Create provider and signer
-      const provider = new ethers.BrowserProvider(window.ethereum);
-      const signer = await provider.getSigner();
-      const network = await provider.getNetwork();
+      // Create Web3 instance
+      const web3Instance = new Web3(window.ethereum);
+      const networkId = await web3Instance.eth.getChainId();
 
       setAccount(accounts[0]);
-      setProvider(provider);
-      setSigner(signer);
-      setChainId(Number(network.chainId));
+      setWeb3(web3Instance);
+      setChainId(Number(networkId));
       setIsConnected(true);
       
       // Check if on correct network
-      checkNetwork(Number(network.chainId));
+      checkNetwork(Number(networkId));
       
       // Update balance
-      updateBalance(accounts[0], provider);
+      updateBalance(accounts[0], web3Instance);
 
       return true;
     } catch (error) {
@@ -79,8 +76,7 @@ const useWallet = () => {
   // Disconnect wallet
   const disconnect = useCallback(() => {
     setAccount(null);
-    setProvider(null);
-    setSigner(null);
+    setWeb3(null);
     setChainId(null);
     setIsConnected(false);
     setIsCorrectNetwork(false);
@@ -136,8 +132,8 @@ const useWallet = () => {
         disconnect();
       } else if (accounts[0] !== account) {
         setAccount(accounts[0]);
-        if (provider) {
-          updateBalance(accounts[0], provider);
+        if (web3) {
+          updateBalance(accounts[0], web3);
         }
       }
     };
@@ -147,14 +143,13 @@ const useWallet = () => {
       setChainId(newChainId);
       checkNetwork(newChainId);
       
-      // Reload provider and signer
+      // Reload Web3 instance
       if (window.ethereum) {
-        const newProvider = new ethers.BrowserProvider(window.ethereum);
-        setProvider(newProvider);
-        newProvider.getSigner().then(setSigner);
+        const newWeb3 = new Web3(window.ethereum);
+        setWeb3(newWeb3);
         
         if (account) {
-          updateBalance(account, newProvider);
+          updateBalance(account, newWeb3);
         }
       }
     };
@@ -174,7 +169,7 @@ const useWallet = () => {
         window.ethereum.removeListener('disconnect', handleDisconnect);
       }
     };
-  }, [account, provider, isMetaMaskInstalled, disconnect, checkNetwork, updateBalance]);
+  }, [account, web3, isMetaMaskInstalled, disconnect, checkNetwork, updateBalance]);
 
   // Auto-connect if previously connected
   useEffect(() => {
@@ -200,8 +195,7 @@ const useWallet = () => {
   return {
     account,
     chainId,
-    provider,
-    signer,
+    web3,
     isConnected,
     isCorrectNetwork,
     error,

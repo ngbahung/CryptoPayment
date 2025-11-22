@@ -1,18 +1,18 @@
 import { useState, useEffect, useCallback } from 'react';
 import { getEDUTokenContract, getDiplomaManagerContract } from '../utils/contractHelpers';
 
-const useContract = (signer) => {
+const useContract = (web3, account) => {
   const [eduTokenContract, setEduTokenContract] = useState(null);
   const [diplomaManagerContract, setDiplomaManagerContract] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
-  // Initialize contracts when signer is available
+  // Initialize contracts when web3 is available
   useEffect(() => {
-    if (signer) {
+    if (web3) {
       try {
-        const eduToken = getEDUTokenContract(signer);
-        const diplomaManager = getDiplomaManagerContract(signer);
+        const eduToken = getEDUTokenContract(web3);
+        const diplomaManager = getDiplomaManagerContract(web3);
         
         setEduTokenContract(eduToken);
         setDiplomaManagerContract(diplomaManager);
@@ -25,7 +25,7 @@ const useContract = (signer) => {
       setEduTokenContract(null);
       setDiplomaManagerContract(null);
     }
-  }, [signer]);
+  }, [web3]);
 
   // EDU Token functions
   const getEDUBalance = useCallback(async (address) => {
@@ -33,7 +33,7 @@ const useContract = (signer) => {
     
     try {
       setLoading(true);
-      const balance = await eduTokenContract.balanceOf(address);
+      const balance = await eduTokenContract.methods.balanceOf(address).call();
       return balance;
     } catch (err) {
       console.error('Error getting EDU balance:', err);
@@ -45,16 +45,15 @@ const useContract = (signer) => {
   }, [eduTokenContract]);
 
   const approveEDU = useCallback(async (spender, amount) => {
-    if (!eduTokenContract) {
-      throw new Error('EDU Token contract not initialized');
+    if (!eduTokenContract || !account) {
+      throw new Error('EDU Token contract not initialized or no account');
     }
 
     try {
       setLoading(true);
       setError(null);
       
-      const tx = await eduTokenContract.approve(spender, amount);
-      const receipt = await tx.wait();
+      const receipt = await eduTokenContract.methods.approve(spender, amount).send({ from: account });
       
       return receipt;
     } catch (err) {
@@ -64,14 +63,14 @@ const useContract = (signer) => {
     } finally {
       setLoading(false);
     }
-  }, [eduTokenContract]);
+  }, [eduTokenContract, account]);
 
   const getAllowance = useCallback(async (owner, spender) => {
     if (!eduTokenContract || !owner || !spender) return '0';
 
     try {
       setLoading(true);
-      const allowance = await eduTokenContract.allowance(owner, spender);
+      const allowance = await eduTokenContract.methods.allowance(owner, spender).call();
       return allowance;
     } catch (err) {
       console.error('Error getting allowance:', err);
@@ -84,31 +83,20 @@ const useContract = (signer) => {
 
   // DiplomaManager functions
   const issueDiploma = useCallback(async (recipient, metadataURI) => {
-    if (!diplomaManagerContract) {
-      throw new Error('DiplomaManager contract not initialized');
+    if (!diplomaManagerContract || !account) {
+      throw new Error('DiplomaManager contract not initialized or no account');
     }
 
     try {
       setLoading(true);
       setError(null);
       
-      const tx = await diplomaManagerContract.issueDiploma(recipient, metadataURI);
-      const receipt = await tx.wait();
+      const receipt = await diplomaManagerContract.methods.issueDiploma(recipient, metadataURI).send({ from: account });
       
       // Extract token ID from events
-      const event = receipt.logs.find(log => {
-        try {
-          const parsed = diplomaManagerContract.interface.parseLog(log);
-          return parsed.name === 'DiplomaIssued';
-        } catch {
-          return false;
-        }
-      });
-
       let tokenId = null;
-      if (event) {
-        const parsed = diplomaManagerContract.interface.parseLog(event);
-        tokenId = parsed.args.tokenId;
+      if (receipt.events && receipt.events.DiplomaIssued) {
+        tokenId = receipt.events.DiplomaIssued.returnValues.tokenId;
       }
 
       return { receipt, tokenId };
@@ -119,7 +107,7 @@ const useContract = (signer) => {
     } finally {
       setLoading(false);
     }
-  }, [diplomaManagerContract]);
+  }, [diplomaManagerContract, account]);
 
   const verifyDiploma = useCallback(async (tokenId) => {
     if (!diplomaManagerContract) {
@@ -130,7 +118,7 @@ const useContract = (signer) => {
       setLoading(true);
       setError(null);
       
-      const result = await diplomaManagerContract.verifyDiploma(tokenId);
+      const result = await diplomaManagerContract.methods.verifyDiploma(tokenId).call();
       
       return {
         isValid: result[0],
@@ -154,13 +142,13 @@ const useContract = (signer) => {
       setLoading(true);
       setError(null);
       
-      const balance = await diplomaManagerContract.balanceOf(owner);
+      const balance = await diplomaManagerContract.methods.balanceOf(owner).call();
       const diplomas = [];
 
       for (let i = 0; i < Number(balance); i++) {
-        const tokenId = await diplomaManagerContract.tokenOfOwnerByIndex(owner, i);
-        const tokenURI = await diplomaManagerContract.tokenURI(tokenId);
-        const info = await diplomaManagerContract.getDiplomaInfo(tokenId);
+        const tokenId = await diplomaManagerContract.methods.tokenOfOwnerByIndex(owner, i).call();
+        const tokenURI = await diplomaManagerContract.methods.tokenURI(tokenId).call();
+        const info = await diplomaManagerContract.methods.getDiplomaInfo(tokenId).call();
         
         diplomas.push({
           tokenId: tokenId.toString(),
@@ -185,7 +173,7 @@ const useContract = (signer) => {
     if (!diplomaManagerContract) return '0';
 
     try {
-      const price = await diplomaManagerContract.issuancePrice();
+      const price = await diplomaManagerContract.methods.issuancePrice().call();
       return price;
     } catch (err) {
       console.error('Error getting issuance price:', err);

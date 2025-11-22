@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { ethers } from 'ethers';
+import Web3 from 'web3';
 import { formatTokenAmount, createDiplomaMetadata } from '../utils/contractHelpers';
 import { uploadFileToIPFS, uploadMetadataToIPFS } from '../services/ipfsService';
 import { getEtherscanUrl } from '../utils/constants';
@@ -80,7 +80,8 @@ const IssueDiploma = ({
     e.preventDefault();
     
     // Validation
-    if (!ethers.isAddress(formData.recipientAddress)) {
+    const web3 = new Web3();
+    if (!web3.utils.isAddress(formData.recipientAddress)) {
       setError('Invalid recipient address');
       return;
     }

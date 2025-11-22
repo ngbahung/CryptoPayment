@@ -23,7 +23,7 @@ function App() {
     disconnect,
     switchToSepolia,
     isMetaMaskInstalled,
-    signer,
+    web3,
   } = useWallet();
 
   // Contract hook
@@ -35,7 +35,7 @@ function App() {
     verifyDiploma,
     getDiplomasByOwner,
     getIssuancePrice,
-  } = useContract(signer);
+  } = useContract(web3, account);
 
   const tabs = [
     { id: 'approve', label: '💰 Approve Tokens', icon: '💰' },
