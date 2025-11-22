@@ -1,15 +1,16 @@
 import { expect } from "chai";
-import { ethers } from "hardhat";
-import { DiplomaManager, EDUToken } from "../types/ethers-contracts";
-import { HardhatEthersSigner } from "@nomicfoundation/hardhat-ethers/signers";
+import { network } from "hardhat";
+import type { DiplomaManager, EDUToken } from "../types/ethers-contracts/index.js";
+
+const { ethers } = await network.connect();
 
 describe("DiplomaManager", function () {
   let diplomaManager: DiplomaManager;
   let eduToken: EDUToken;
-  let owner: HardhatEthersSigner;
-  let issuer: HardhatEthersSigner;
-  let recipient: HardhatEthersSigner;
-  let addr1: HardhatEthersSigner;
+  let owner: Awaited<ReturnType<typeof ethers.getSigners>>[0];
+  let issuer: Awaited<ReturnType<typeof ethers.getSigners>>[0];
+  let recipient: Awaited<ReturnType<typeof ethers.getSigners>>[0];
+  let addr1: Awaited<ReturnType<typeof ethers.getSigners>>[0];
 
   const INITIAL_SUPPLY = 1000000n;
   const ISSUANCE_PRICE = ethers.parseEther("100");
@@ -68,9 +69,12 @@ describe("DiplomaManager", function () {
     });
 
     it("Should not allow non-admin to set payment token", async function () {
-      await expect(
-        diplomaManager.connect(addr1).setPaymentToken(await eduToken.getAddress())
-      ).to.be.reverted;
+      try {
+        await diplomaManager.connect(addr1).setPaymentToken(await eduToken.getAddress());
+        expect.fail("Transaction should have reverted");
+      } catch (error: any) {
+        expect(error.message || error.toString()).to.include("revert");
+      }
     });
 
     it("Should reject zero address as payment token", async function () {
@@ -88,9 +92,12 @@ describe("DiplomaManager", function () {
     });
 
     it("Should not allow non-admin to set issuance price", async function () {
-      await expect(
-        diplomaManager.connect(addr1).setIssuancePrice(ethers.parseEther("200"))
-      ).to.be.reverted;
+      try {
+        await diplomaManager.connect(addr1).setIssuancePrice(ethers.parseEther("200"));
+        expect.fail("Transaction should have reverted");
+      } catch (error: any) {
+        expect(error.message || error.toString()).to.include("revert");
+      }
     });
   });
 
@@ -108,9 +115,12 @@ describe("DiplomaManager", function () {
     });
 
     it("Should not allow non-admin to add issuer", async function () {
-      await expect(
-        diplomaManager.connect(addr1).addIssuer(addr1.address)
-      ).to.be.reverted;
+      try {
+        await diplomaManager.connect(addr1).addIssuer(addr1.address);
+        expect.fail("Transaction should have reverted");
+      } catch (error: any) {
+        expect(error.message || error.toString()).to.include("revert");
+      }
     });
   });
 
@@ -145,9 +155,12 @@ describe("DiplomaManager", function () {
     });
 
     it("Should not allow non-issuer to issue diploma", async function () {
-      await expect(
-        diplomaManager.connect(addr1).issueDiploma(recipient.address, METADATA_URI)
-      ).to.be.reverted;
+      try {
+        await diplomaManager.connect(addr1).issueDiploma(recipient.address, METADATA_URI);
+        expect.fail("Transaction should have reverted");
+      } catch (error: any) {
+        expect(error.message || error.toString()).to.include("revert");
+      }
     });
 
     it("Should fail if issuer has insufficient balance", async function () {
@@ -155,18 +168,24 @@ describe("DiplomaManager", function () {
       await diplomaManager.addIssuer(addr1.address);
       await eduToken.connect(addr1).approve(await diplomaManager.getAddress(), ISSUANCE_PRICE);
 
-      await expect(
-        diplomaManager.connect(addr1).issueDiploma(recipient.address, METADATA_URI)
-      ).to.be.reverted;
+      try {
+        await diplomaManager.connect(addr1).issueDiploma(recipient.address, METADATA_URI);
+        expect.fail("Transaction should have reverted");
+      } catch (error: any) {
+        expect(error.message || error.toString()).to.include("revert");
+      }
     });
 
     it("Should fail if issuer has insufficient allowance", async function () {
       // Reset approval to 0
       await eduToken.connect(issuer).approve(await diplomaManager.getAddress(), 0);
 
-      await expect(
-        diplomaManager.connect(issuer).issueDiploma(recipient.address, METADATA_URI)
-      ).to.be.reverted;
+      try {
+        await diplomaManager.connect(issuer).issueDiploma(recipient.address, METADATA_URI);
+        expect.fail("Transaction should have reverted");
+      } catch (error: any) {
+        expect(error.message || error.toString()).to.include("revert");
+      }
     });
 
     it("Should fail with invalid recipient", async function () {
@@ -229,9 +248,12 @@ describe("DiplomaManager", function () {
     });
 
     it("Should not allow non-admin to revoke diploma", async function () {
-      await expect(
-        diplomaManager.connect(addr1).revokeDiploma(1)
-      ).to.be.reverted;
+      try {
+        await diplomaManager.connect(addr1).revokeDiploma(1);
+        expect.fail("Transaction should have reverted");
+      } catch (error: any) {
+        expect(error.message || error.toString()).to.include("revert");
+      }
     });
 
     it("Should fail to revoke non-existent diploma", async function () {

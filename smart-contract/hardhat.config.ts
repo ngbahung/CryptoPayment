@@ -1,5 +1,9 @@
 import hardhatToolboxMochaEthersPlugin from "@nomicfoundation/hardhat-toolbox-mocha-ethers";
-import { configVariable, defineConfig } from "hardhat/config";
+import { defineConfig } from "hardhat/config";
+import * as dotenv from "dotenv";
+
+// Load environment variables from .env file
+dotenv.config();
 
 export default defineConfig({
   plugins: [hardhatToolboxMochaEthersPlugin],
@@ -29,19 +33,11 @@ export default defineConfig({
       chainType: "op",
     },
     sepolia: {
-      type: "http",
-      chainType: "l1",
-      url: configVariable("SEPOLIA_RPC_URL"),
-      accounts: [configVariable("SEPOLIA_PRIVATE_KEY")],
+      type: "http" as const,
+      chainType: "l1" as const,
+      url: process.env.SEPOLIA_RPC_URL || "",
+      accounts: process.env.SEPOLIA_PRIVATE_KEY ? [process.env.SEPOLIA_PRIVATE_KEY] : [],
     },
   },
-  etherscan: {
-    apiKey: {
-      sepolia: configVariable("ETHERSCAN_API_KEY", { optional: true }),
-    },
-  },
-  gasReporter: {
-    enabled: true,
-    currency: "USD",
-  },
+  // etherscan and gasReporter configs are handled by plugins in Hardhat v3
 });

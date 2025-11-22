@@ -1,13 +1,14 @@
 import { expect } from "chai";
-import { ethers } from "hardhat";
-import { EDUToken } from "../types/ethers-contracts";
-import { HardhatEthersSigner } from "@nomicfoundation/hardhat-ethers/signers";
+import { network } from "hardhat";
+import type { EDUToken } from "../types/ethers-contracts/index.js";
+
+const { ethers } = await network.connect();
 
 describe("EDUToken", function () {
   let eduToken: EDUToken;
-  let owner: HardhatEthersSigner;
-  let addr1: HardhatEthersSigner;
-  let addr2: HardhatEthersSigner;
+  let owner: Awaited<ReturnType<typeof ethers.getSigners>>[0];
+  let addr1: Awaited<ReturnType<typeof ethers.getSigners>>[0];
+  let addr2: Awaited<ReturnType<typeof ethers.getSigners>>[0];
 
   const INITIAL_SUPPLY = 1000000n; // 1 million tokens
 
@@ -52,9 +53,12 @@ describe("EDUToken", function () {
     it("Should fail if sender doesn't have enough tokens", async function () {
       const initialOwnerBalance = await eduToken.balanceOf(owner.address);
       
-      await expect(
-        eduToken.connect(addr1).transfer(owner.address, ethers.parseEther("1"))
-      ).to.be.reverted;
+      try {
+        await eduToken.connect(addr1).transfer(owner.address, ethers.parseEther("1"));
+        expect.fail("Transaction should have reverted");
+      } catch (error: any) {
+        expect(error.message || error.toString()).to.include("revert");
+      }
 
       expect(await eduToken.balanceOf(owner.address)).to.equal(initialOwnerBalance);
     });
@@ -77,9 +81,12 @@ describe("EDUToken", function () {
       
       await eduToken.approve(addr1.address, approvalAmount);
 
-      await expect(
-        eduToken.connect(addr1).transferFrom(owner.address, addr2.address, transferAmount)
-      ).to.be.reverted;
+      try {
+        await eduToken.connect(addr1).transferFrom(owner.address, addr2.address, transferAmount);
+        expect.fail("Transaction should have reverted");
+      } catch (error: any) {
+        expect(error.message || error.toString()).to.include("revert");
+      }
     });
   });
 

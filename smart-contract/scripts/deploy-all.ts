@@ -1,9 +1,22 @@
-import { ethers } from "hardhat";
+import { network as hardhatNetwork } from "hardhat";
 import * as fs from "fs";
 import * as path from "path";
+import { fileURLToPath } from "url";
+
+// Get __dirname equivalent for ES modules
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 async function main() {
+  // Connect to the specified network (sepolia)
+  const { ethers } = await hardhatNetwork.connect();
   const [deployer] = await ethers.getSigners();
+  
+  if (!deployer) {
+    console.error("❌ Error: No deployer account found.");
+    console.error("Please check your .env file has SEPOLIA_PRIVATE_KEY set.");
+    process.exit(1);
+  }
 
   console.log("Deploying contracts with the account:", deployer.address);
   console.log("Account balance:", (await ethers.provider.getBalance(deployer.address)).toString());
@@ -44,13 +57,13 @@ async function main() {
 
   // Get deployment info
   const blockNumber = await ethers.provider.getBlockNumber();
-  const network = await ethers.provider.getNetwork();
+  const networkInfo = await ethers.provider.getNetwork();
 
   // Save deployment addresses
   const deploymentInfo = {
     network: {
-      name: network.name,
-      chainId: network.chainId.toString(),
+      name: networkInfo.name,
+      chainId: networkInfo.chainId.toString(),
     },
     blockNumber: blockNumber,
     timestamp: new Date().toISOString(),
@@ -102,8 +115,8 @@ async function main() {
   console.log("\n===========================================");
   console.log("📋 DEPLOYMENT SUMMARY");
   console.log("===========================================");
-  console.log("Network:", network.name);
-  console.log("Chain ID:", network.chainId.toString());
+  console.log("Network:", networkInfo.name);
+  console.log("Chain ID:", networkInfo.chainId.toString());
   console.log("Deployer:", deployer.address);
   console.log("\n📄 Contracts:");
   console.log("  EDU Token:", eduTokenAddress);
@@ -112,8 +125,8 @@ async function main() {
   console.log("  Initial Supply: 1,000,000 EDU");
   console.log("  Issuance Price: 100 EDU");
   console.log("\n🔗 Verification Commands:");
-  console.log(`  npx hardhat verify --network ${network.name} ${eduTokenAddress} ${INITIAL_SUPPLY}`);
-  console.log(`  npx hardhat verify --network ${network.name} ${diplomaManagerAddress}`);
+  console.log(`  npx hardhat verify --network ${networkInfo.name} ${eduTokenAddress} ${INITIAL_SUPPLY}`);
+  console.log(`  npx hardhat verify --network ${networkInfo.name} ${diplomaManagerAddress}`);
   console.log("===========================================\n");
 }
 
