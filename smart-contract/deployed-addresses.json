@@ -3,15 +3,15 @@
     "name": "sepolia",
     "chainId": "11155111"
   },
-  "blockNumber": 9690578,
-  "timestamp": "2025-11-23T15:14:59.125Z",
+  "blockNumber": 9690780,
+  "timestamp": "2025-11-23T15:56:47.711Z",
   "contracts": {
     "EDUToken": {
-      "address": "0xBF1618b37e5DF0fb33dd715E08D398855E711045",
+      "address": "0x78B168D466feDf94e77A58D403c194C7eE49CF98",
       "initialSupply": "1000000"
     },
     "DiplomaManager": {
-      "address": "0x948cE0CbB6609cf85398867559E45054399A9509",
+      "address": "0x099c24d9c505ba554b83ef41b8c079Ec93d38C9f",
       "issuancePrice": "100"
     }
   },
