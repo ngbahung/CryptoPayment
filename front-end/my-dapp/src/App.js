@@ -31,6 +31,7 @@ function App() {
     getEDUBalance,
     approveEDU,
     getAllowance,
+    transferEDU,
     issueDiploma,
     verifyDiploma,
     getDiplomasByOwner,
@@ -158,6 +159,32 @@ function App() {
                 )}
               </div>
             </div>
+                    {activeTab === 'verify' && (
+                      <VerifyDiploma
+                        verifyDiploma={verifyDiploma}
+                        isCorrectNetwork={isCorrectNetwork}
+                      />
+                    )}
+
+                    {activeTab === 'admin' && (
+                      <AdminPanel
+                        account={account}
+                        isAdmin={isAdmin}
+                        setIssuancePrice={setIssuancePrice}
+                        getIssuancePrice={getIssuancePrice}
+                        addIssuer={addIssuer}
+                        removeIssuer={removeIssuer}
+                        revokeDiploma={revokeDiploma}
+                        getAllDiplomas={getAllDiplomas}
+                        transferEDU={transferEDU}
+                        getEDUBalance={getEDUBalance}
+                        isCorrectNetwork={isCorrectNetwork}
+                      />
+                    )}
+                  </div>
+                </div>
+              </>
+            )}
           </>
         )}
       </main>
