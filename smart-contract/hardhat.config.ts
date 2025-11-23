@@ -1,7 +1,6 @@
 import hardhatToolboxMochaEthersPlugin from "@nomicfoundation/hardhat-toolbox-mocha-ethers";
 import { defineConfig } from "hardhat/config";
 import * as dotenv from "dotenv";
-import "@nomicfoundation/hardhat-verify";
 
 // Load environment variables from .env file
 dotenv.config();
@@ -40,10 +39,7 @@ export default defineConfig({
       accounts: process.env.SEPOLIA_PRIVATE_KEY ? [process.env.SEPOLIA_PRIVATE_KEY] : [],
     },
   },
-  // etherscan and gasReporter configs are handled by plugins in Hardhat v3
-  verify: {
-    etherscan: {
-      apiKey: process.env.ETHERSCAN_API_KEY || "",
-    }
-  }
+  etherscan: {
+    apiKey: process.env.ETHERSCAN_API_KEY || "",
+  },
 });
