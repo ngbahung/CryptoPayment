@@ -289,16 +289,6 @@ const AdminPanel = ({
     }
   };
 
-  const handleSortChange = (sortBy) => {
-    if (filters.sortBy === sortBy) {
-      // Toggle direction
-      handleFilterChange('sortDirection', filters.sortDirection === 'asc' ? 'desc' : 'asc');
-    } else {
-      // Change sort field
-      setFilters(prev => ({ ...prev, sortBy, sortDirection: 'desc' }));
-    }
-  };
-
   const activeFilterCount = getActiveFilterCount(filters);
 
   if (!isCorrectNetwork) {

@@ -12,7 +12,16 @@ import VerifyDiploma from './components/VerifyDiploma';
 import AdminPanel from './components/AdminPanel';
 
 function App() {
-  const [activeTab, setActiveTab] = useState('approve');
+  // Check URL hash for deep linking (e.g., #verify?tokenId=123)
+  const getInitialTab = () => {
+    const hash = window.location.hash;
+    if (hash.startsWith('#verify')) {
+      return 'verify';
+    }
+    return 'approve';
+  };
+
+  const [activeTab, setActiveTab] = useState(getInitialTab());
   
   // Wallet hook
   const {
@@ -74,6 +83,19 @@ function App() {
       }
     }
   }, [rolesLoading, isConnected, activeTab, tabs]);
+
+  // Handle deep linking from URL hash changes
+  useEffect(() => {
+    const handleHashChange = () => {
+      const hash = window.location.hash;
+      if (hash.startsWith('#verify') && activeTab !== 'verify') {
+        setActiveTab('verify');
+      }
+    };
+
+    window.addEventListener('hashchange', handleHashChange);
+    return () => window.removeEventListener('hashchange', handleHashChange);
+  }, [activeTab]);
 
   return (
     <div className="App">

@@ -185,7 +185,7 @@ export const batchFetchMetadata = async (uris, onProgress = null, batchSize = 5)
       if (onProgress) {
         onProgress(completed, uris.length);
       }
-    });
+    }); // eslint-disable-line no-loop-func
     
     await Promise.all(batchPromises);
   }

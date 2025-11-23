@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import Web3 from 'web3';
 import { formatTokenAmount, createDiplomaMetadata } from '../utils/contractHelpers';
 import { uploadFileToIPFS, uploadMetadataToIPFS } from '../services/ipfsService';
 import { parseCSV, downloadCSVTemplate, validateBatchData } from '../utils/csvParser';

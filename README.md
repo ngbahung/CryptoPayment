@@ -237,10 +237,18 @@ For testing, you need EDU tokens. Options:
 - Click on diploma to view details
 
 ### 6. Verify a Diploma
+
+#### Manual Verification
 - Navigate to "🔍 Verify" tab
 - Enter diploma token ID
 - Click "Verify Diploma"
 - View verification results and diploma details
+
+#### QR Code Verification
+- Each diploma card in "📜 My Diplomas" includes a QR code
+- Scan the QR code with any smartphone camera or QR reader
+- The QR code automatically opens the verification page with the diploma details
+- Download the QR code image for printing or sharing
 
 ## 🧪 Testing
 
@@ -398,6 +406,87 @@ Batch issuance provides significant gas savings:
 - Check that all recipient addresses are valid
 - Reduce batch size if hitting gas limits
 
+## 📱 QR Code Verification
+
+### Overview
+
+Each diploma NFT includes a QR code that enables quick and easy verification. The QR code encodes a direct link to the verification page, making it simple for anyone to verify diploma authenticity using a smartphone or QR code reader.
+
+### Features
+
+**Automatic Generation**
+- QR codes are generated automatically for each diploma
+- No additional storage or generation costs
+- Always up-to-date with current URL
+
+**Easy Verification**
+- Scan with any smartphone camera or QR reader app
+- Automatically navigates to verification page
+- Pre-fills diploma token ID for instant verification
+- No manual data entry required
+
+**Downloadable QR Codes**
+- Download QR codes as PNG images
+- Print QR codes on physical certificates
+- Share QR codes via email or social media
+- Embed QR codes in digital documents
+
+### Using QR Codes
+
+**To View QR Code:**
+1. Navigate to "📜 My Diplomas"
+2. Find your diploma card
+3. QR code is displayed at the bottom of each card
+
+**To Download QR Code:**
+1. Click the "📥 Download QR Code" button below the QR code
+2. Image is saved as `diploma-qr-{tokenId}.png`
+3. Use the downloaded image for printing or sharing
+
+**To Verify Using QR Code:**
+1. Open your smartphone camera or QR reader app
+2. Point camera at the QR code
+3. Tap the notification/link that appears
+4. Diploma verification page opens automatically
+5. Verification results are displayed immediately
+
+### QR Code Format
+
+QR codes encode verification URLs in the following format:
+```
+http://localhost:3000/#verify?tokenId=123
+```
+
+In production:
+```
+https://yourdomain.com/#verify?tokenId=123
+```
+
+### Technical Details
+
+- **Error Correction Level:** Medium (M) - 15% error tolerance
+- **Size:** 200x200 pixels (adjustable)
+- **Format:** PNG for downloads
+- **Library:** qrcode.react v4.1.0
+- **Generation:** Client-side, on-the-fly
+
+### Use Cases
+
+**Physical Certificates:**
+- Print diploma certificates with embedded QR codes
+- Employers can scan to instantly verify credentials
+- No need for manual database lookups
+
+**Digital Sharing:**
+- Include QR codes in digital resumes/portfolios
+- Share via LinkedIn, email, or social media
+- Recipients can verify authenticity immediately
+
+**Verification Events:**
+- Quick verification at hiring events
+- Instant background checks
+- Mobile-friendly verification process
+
 ## 🌐 IPFS Integration
 
 ### Metadata Structure
@@ -495,12 +584,14 @@ npm run build
 - [x] Diploma verification tool
 - [x] Modern, responsive UI design
 - [x] IPFS integration (basic)
-
-### 🚧 Future Enhancements
 - [x] Backend API for IPFS uploads
 - [x] Batch diploma issuance
+- [x] QR code generation for diplomas
+- [x] Role-based access control (ADMIN/ISSUER)
+- [x] Advanced admin panel
+
+### 🚧 Future Enhancements
 - [ ] Advanced search and filtering
-- [ ] QR code generation for diplomas
 - [ ] Mobile app version
 - [ ] Multi-language support
 - [ ] Email notifications
@@ -532,6 +623,17 @@ npm run build
 - Check IPFS gateway is accessible
 - Verify metadata CID is correct
 - Try alternative IPFS gateway
+
+**6. QR code not generating**
+- Ensure qrcode.react package is installed: `npm install qrcode.react`
+- Check browser console for errors
+- Verify React version compatibility
+
+**7. QR code scan not working**
+- Ensure proper lighting when scanning
+- Try different QR code reader apps
+- Check that URL format is correct
+- Verify network is accessible from mobile device
 
 ## 📚 Resources
 
