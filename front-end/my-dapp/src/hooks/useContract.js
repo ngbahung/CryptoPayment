@@ -181,6 +181,99 @@ const useContract = (web3, account) => {
     }
   }, [diplomaManagerContract]);
 
+  // Admin functions
+  const setIssuancePrice = useCallback(async (price) => {
+    if (!diplomaManagerContract || !account) {
+      throw new Error('DiplomaManager contract not initialized or no account');
+    }
+
+    try {
+      setLoading(true);
+      setError(null);
+      
+      const receipt = await diplomaManagerContract.methods.setIssuancePrice(price).send({ from: account });
+      return receipt;
+    } catch (err) {
+      console.error('Error setting issuance price:', err);
+      setError(err.message);
+      throw err;
+    } finally {
+      setLoading(false);
+    }
+  }, [diplomaManagerContract, account]);
+
+  const addIssuer = useCallback(async (issuerAddress) => {
+    if (!diplomaManagerContract || !account) {
+      throw new Error('DiplomaManager contract not initialized or no account');
+    }
+
+    try {
+      setLoading(true);
+      setError(null);
+      
+      const receipt = await diplomaManagerContract.methods.addIssuer(issuerAddress).send({ from: account });
+      return receipt;
+    } catch (err) {
+      console.error('Error adding issuer:', err);
+      setError(err.message);
+      throw err;
+    } finally {
+      setLoading(false);
+    }
+  }, [diplomaManagerContract, account]);
+
+  const removeIssuer = useCallback(async (issuerAddress) => {
+    if (!diplomaManagerContract || !account) {
+      throw new Error('DiplomaManager contract not initialized or no account');
+    }
+
+    try {
+      setLoading(true);
+      setError(null);
+      
+      const receipt = await diplomaManagerContract.methods.removeIssuer(issuerAddress).send({ from: account });
+      return receipt;
+    } catch (err) {
+      console.error('Error removing issuer:', err);
+      setError(err.message);
+      throw err;
+    } finally {
+      setLoading(false);
+    }
+  }, [diplomaManagerContract, account]);
+
+  const revokeDiploma = useCallback(async (tokenId) => {
+    if (!diplomaManagerContract || !account) {
+      throw new Error('DiplomaManager contract not initialized or no account');
+    }
+
+    try {
+      setLoading(true);
+      setError(null);
+      
+      const receipt = await diplomaManagerContract.methods.revokeDiploma(tokenId).send({ from: account });
+      return receipt;
+    } catch (err) {
+      console.error('Error revoking diploma:', err);
+      setError(err.message);
+      throw err;
+    } finally {
+      setLoading(false);
+    }
+  }, [diplomaManagerContract, account]);
+
+  const checkRole = useCallback(async (address, role) => {
+    if (!diplomaManagerContract || !address || !role) return false;
+
+    try {
+      const hasRole = await diplomaManagerContract.methods.hasRole(role, address).call();
+      return hasRole;
+    } catch (err) {
+      console.error('Error checking role:', err);
+      return false;
+    }
+  }, [diplomaManagerContract]);
+
   return {
     eduTokenContract,
     diplomaManagerContract,
@@ -195,6 +288,12 @@ const useContract = (web3, account) => {
     verifyDiploma,
     getDiplomasByOwner,
     getIssuancePrice,
+    // Admin functions
+    setIssuancePrice,
+    addIssuer,
+    removeIssuer,
+    revokeDiploma,
+    checkRole,
   };
 };
 

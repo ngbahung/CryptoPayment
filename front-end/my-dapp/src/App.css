@@ -896,6 +896,292 @@ h1, h2, h3, h4, h5, h6 {
   text-decoration: underline;
 }
 
+/* ========== Role Badges ========== */
+.roles-container {
+  display: flex;
+  gap: var(--spacing-xs);
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.role-badge {
+  display: inline-block;
+  padding: 0.15rem 0.5rem;
+  border-radius: 0;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: white;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  cursor: help;
+  transition: opacity 0.2s;
+}
+
+.role-badge:hover {
+  opacity: 0.9;
+}
+
+.role-loading {
+  font-size: 0.75rem;
+  color: rgba(255, 255, 255, 0.7);
+  font-style: italic;
+}
+
+.no-role {
+  font-size: 0.75rem;
+  color: rgba(255, 255, 255, 0.6);
+  font-style: italic;
+}
+
+/* Role indicators in nav tabs */
+.nav-tab .role-indicator {
+  display: inline-block;
+  margin-left: var(--spacing-xs);
+  padding: 0.1rem 0.4rem;
+  font-size: 0.625rem;
+  background: rgba(140, 21, 21, 0.1);
+  color: var(--primary-color);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.nav-tab.active .role-indicator {
+  background: var(--primary-color);
+  color: white;
+}
+
+/* Loading roles state */
+.loading-roles {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: var(--spacing-2xl);
+  gap: var(--spacing-md);
+  color: var(--text-secondary);
+  min-height: 300px;
+}
+
+/* ========== Admin Panel ========== */
+.admin-panel {
+  max-width: 800px;
+}
+
+.admin-nav {
+  display: flex;
+  gap: var(--spacing-md);
+  margin-bottom: var(--spacing-xl);
+  border-bottom: 1px solid var(--border-color);
+  padding-bottom: 0;
+}
+
+.admin-nav-btn {
+  background: transparent;
+  border: none;
+  padding: var(--spacing-md) var(--spacing-lg);
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  cursor: pointer;
+  position: relative;
+  transition: color 0.2s;
+  border-bottom: 3px solid transparent;
+}
+
+.admin-nav-btn:hover {
+  color: var(--primary-color);
+}
+
+.admin-nav-btn.active {
+  color: var(--primary-color);
+  border-bottom-color: var(--primary-color);
+}
+
+.admin-content {
+  margin-top: var(--spacing-xl);
+}
+
+.admin-section {
+  max-width: 600px;
+}
+
+.admin-section h3 {
+  font-size: 1.75rem;
+  margin-bottom: var(--spacing-md);
+  font-family: var(--font-serif);
+}
+
+.section-info {
+  color: var(--text-secondary);
+  margin-bottom: var(--spacing-lg);
+  font-size: 1rem;
+  line-height: 1.6;
+}
+
+.warning-text {
+  color: var(--warning-text);
+  background: var(--warning-bg);
+  padding: var(--spacing-md);
+  border-left: 3px solid var(--warning-text);
+}
+
+.current-price-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: var(--spacing-lg);
+  background: var(--bg-secondary);
+  border-left: 4px solid var(--primary-color);
+  margin-bottom: var(--spacing-xl);
+}
+
+.current-price-card .label {
+  font-weight: 600;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  font-size: 0.875rem;
+}
+
+.current-price-card .value {
+  font-family: var(--font-serif);
+  font-size: 2rem;
+  font-weight: 700;
+  color: var(--primary-color);
+}
+
+.admin-form {
+  margin-bottom: var(--spacing-xl);
+}
+
+.button-group {
+  display: flex;
+  gap: var(--spacing-md);
+  flex-wrap: wrap;
+}
+
+.btn-danger {
+  background: #dc3545;
+  color: white;
+  border: 1px solid #dc3545;
+}
+
+.btn-danger:hover:not(:disabled) {
+  background: #c82333;
+  box-shadow: 0 4px 8px rgba(220, 53, 69, 0.3);
+}
+
+/* ========== Access Denied ========== */
+.alert.alert-error .role-info {
+  margin-top: var(--spacing-lg);
+  padding-top: var(--spacing-lg);
+  border-top: 1px solid rgba(204, 0, 0, 0.2);
+}
+
+.alert.alert-error .role-info h4 {
+  font-size: 1rem;
+  margin-bottom: var(--spacing-sm);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.alert.alert-error .role-info ol {
+  margin-left: var(--spacing-lg);
+  line-height: 1.8;
+}
+
+.alert.alert-error .role-info code {
+  background: rgba(0, 0, 0, 0.05);
+  padding: 0.2rem 0.5rem;
+  font-family: 'Courier New', monospace;
+  font-size: 0.875rem;
+  border: 1px solid rgba(0, 0, 0, 0.1);
+}
+
+.alert.alert-error .role-note {
+  margin-top: var(--spacing-md);
+  padding: var(--spacing-md);
+  background: rgba(0, 0, 0, 0.05);
+  border-left: 2px solid var(--error-text);
+}
+
+.alert.alert-error .access-info {
+  margin-top: var(--spacing-md);
+  font-style: italic;
+}
+
+/* ========== Issuer Badge ========== */
+.issuer-badge-container {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: var(--spacing-md);
+}
+
+.issuer-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  padding: 0.5rem 1rem;
+  background: var(--success-bg);
+  color: var(--success-text);
+  border: 1px solid var(--success-border);
+  font-weight: 600;
+  font-size: 0.875rem;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+/* ========== Status Badge (verification) ========== */
+.status-badge {
+  display: inline-block;
+  padding: 0.25rem 0.75rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  border: 1px solid;
+}
+
+.status-badge.valid {
+  background: var(--success-bg);
+  color: var(--success-text);
+  border-color: var(--success-border);
+}
+
+.status-badge.invalid {
+  background: var(--error-bg);
+  color: var(--error-text);
+  border-color: var(--error-border);
+}
+
+/* ========== Detail Link ========== */
+.detail-link {
+  color: var(--primary-color);
+  text-decoration: none;
+  border-bottom: 1px solid var(--primary-color);
+  transition: background-color 0.2s;
+  font-weight: 600;
+}
+
+.detail-link:hover {
+  background-color: rgba(140, 21, 21, 0.05);
+}
+
+.image-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 150px;
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
 /* ========== Responsive Design ========== */
 @media (max-width: 768px) {
   body {

@@ -1,6 +1,7 @@
 import React from 'react';
 import { formatAddress } from '../utils/contractHelpers';
 import { getEtherscanUrl } from '../utils/constants';
+import { formatRoleDisplay } from '../utils/roleHelpers';
 
 const WalletConnect = ({ 
   account, 
@@ -12,7 +13,9 @@ const WalletConnect = ({
   onConnect, 
   onDisconnect,
   onSwitchNetwork,
-  isMetaMaskInstalled 
+  isMetaMaskInstalled,
+  roles,
+  rolesLoading
 }) => {
   if (!isMetaMaskInstalled) {
     return (
@@ -98,6 +101,34 @@ const WalletConnect = ({
               </div>
             )}
           </div>
+
+          {/* Role Badges */}
+          {isCorrectNetwork && (
+            <div className="detail-row">
+              <span className="label">Roles:</span>
+              <div className="roles-container">
+                {rolesLoading ? (
+                  <span className="role-loading">Loading...</span>
+                ) : roles && roles.length > 0 ? (
+                  roles.map((role) => {
+                    const roleDisplay = formatRoleDisplay(role);
+                    return (
+                      <span 
+                        key={role}
+                        className="role-badge"
+                        style={{ backgroundColor: roleDisplay.color }}
+                        title={roleDisplay.description}
+                      >
+                        {roleDisplay.label}
+                      </span>
+                    );
+                  })
+                ) : (
+                  <span className="no-role">No special roles</span>
+                )}
+              </div>
+            </div>
+          )}
         </div>
 
         <button 
