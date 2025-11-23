@@ -18,7 +18,7 @@ const WalletConnect = ({
     return (
       <div className="wallet-connect">
         <div className="alert alert-warning">
-          <h3>⚠️ MetaMask Not Found</h3>
+          <h3>MetaMask Not Found</h3>
           <p>Please install MetaMask to use this DApp.</p>
           <a 
             href="https://metamask.io/download/" 
@@ -37,7 +37,7 @@ const WalletConnect = ({
     return (
       <div className="wallet-connect">
         <div className="wallet-info">
-          <h3>🔌 Connect Your Wallet</h3>
+          <h3>Connect Your Wallet</h3>
           <p>Connect your MetaMask wallet to start using the Diploma DApp</p>
           <button onClick={onConnect} className="btn btn-primary btn-lg">
             Connect MetaMask
@@ -82,12 +82,12 @@ const WalletConnect = ({
             <span className="label">Network:</span>
             {isCorrectNetwork ? (
               <span className="network-badge correct">
-                ✓ Sepolia Testnet
+                Sepolia Testnet
               </span>
             ) : (
               <div className="network-warning">
                 <span className="network-badge incorrect">
-                  ⚠️ Wrong Network (Chain ID: {chainId})
+                  Wrong Network (Chain ID: {chainId})
                 </span>
                 <button 
                   onClick={onSwitchNetwork}

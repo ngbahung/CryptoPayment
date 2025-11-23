@@ -38,10 +38,10 @@ function App() {
   } = useContract(web3, account);
 
   const tabs = [
-    { id: 'approve', label: '💰 Approve Tokens', icon: '💰' },
-    { id: 'issue', label: '🎓 Issue Diploma', icon: '🎓' },
-    { id: 'view', label: '📜 My Diplomas', icon: '📜' },
-    { id: 'verify', label: '🔍 Verify', icon: '🔍' },
+    { id: 'approve', label: 'Approve Tokens' },
+    { id: 'issue', label: 'Issue Diploma' },
+    { id: 'view', label: 'My Diplomas' },
+    { id: 'verify', label: 'Verify' },
   ];
 
   return (
@@ -49,7 +49,6 @@ function App() {
       <header className="app-header">
         <div className="header-content">
           <div className="logo-section">
-            <div className="logo">🎓</div>
             <div className="app-title">
               <h1>Diploma DApp</h1>
               <p className="tagline">Blockchain-based Diploma Management System</p>
@@ -82,17 +81,14 @@ function App() {
               </p>
               <div className="features">
                 <div className="feature">
-                  <div className="feature-icon">🔐</div>
                   <h3>Secure</h3>
                   <p>Diplomas are stored immutably on the blockchain</p>
                 </div>
                 <div className="feature">
-                  <div className="feature-icon">✅</div>
                   <h3>Verifiable</h3>
                   <p>Anyone can verify the authenticity of a diploma</p>
                 </div>
                 <div className="feature">
-                  <div className="feature-icon">🌐</div>
                   <h3>Decentralized</h3>
                   <p>No single point of failure or control</p>
                 </div>
@@ -112,7 +108,6 @@ function App() {
                     className={`nav-tab ${activeTab === tab.id ? 'active' : ''}`}
                     onClick={() => setActiveTab(tab.id)}
                   >
-                    <span className="tab-icon">{tab.icon}</span>
                     <span className="tab-label">{tab.label}</span>
                   </button>
                 ))}

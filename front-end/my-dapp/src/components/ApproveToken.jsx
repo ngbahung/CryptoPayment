@@ -81,7 +81,7 @@ const ApproveToken = ({
     return (
       <div className="approve-token">
         <div className="alert alert-warning">
-          <p>⚠️ Please switch to Sepolia network to approve tokens</p>
+          <p>Please switch to Sepolia network to approve tokens</p>
         </div>
       </div>
     );
@@ -89,7 +89,7 @@ const ApproveToken = ({
 
   return (
     <div className="approve-token">
-      <h2>💰 Approve EDU Tokens</h2>
+      <h2>Approve EDU Tokens</h2>
       <p className="section-description">
         Approve EDU tokens for the DiplomaManager contract to issue diplomas
       </p>
@@ -151,13 +151,13 @@ const ApproveToken = ({
 
       {error && (
         <div className="alert alert-error">
-          <p>❌ {error}</p>
+          <p>{error}</p>
         </div>
       )}
 
       {success && (
         <div className="alert alert-success">
-          <p>✅ {success}</p>
+          <p>{success}</p>
           {txHash && (
             <a 
               href={getEtherscanUrl(txHash, 'tx')}
@@ -165,7 +165,7 @@ const ApproveToken = ({
               rel="noopener noreferrer"
               className="tx-link"
             >
-              View Transaction →
+              View Transaction
             </a>
           )}
         </div>

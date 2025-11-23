@@ -59,7 +59,7 @@ const ViewDiplomas = ({
     return (
       <div className="view-diplomas">
         <div className="alert alert-warning">
-          <p>⚠️ Please switch to Sepolia network to view your diplomas</p>
+          <p>Please switch to Sepolia network to view your diplomas</p>
         </div>
       </div>
     );
@@ -68,7 +68,7 @@ const ViewDiplomas = ({
   if (loading) {
     return (
       <div className="view-diplomas">
-        <h2>🎓 My Diplomas</h2>
+        <h2>My Diplomas</h2>
         <div className="loading-container">
           <span className="spinner"></span>
           <p>Loading diplomas...</p>
@@ -80,9 +80,9 @@ const ViewDiplomas = ({
   if (error) {
     return (
       <div className="view-diplomas">
-        <h2>🎓 My Diplomas</h2>
+        <h2>My Diplomas</h2>
         <div className="alert alert-error">
-          <p>❌ {error}</p>
+          <p>{error}</p>
         </div>
       </div>
     );
@@ -91,9 +91,8 @@ const ViewDiplomas = ({
   if (diplomas.length === 0) {
     return (
       <div className="view-diplomas">
-        <h2>🎓 My Diplomas</h2>
+        <h2>My Diplomas</h2>
         <div className="empty-state">
-          <div className="empty-icon">📜</div>
           <h3>No Diplomas Found</h3>
           <p>You don't have any diplomas yet. Issue your first diploma to get started!</p>
         </div>
@@ -103,7 +102,7 @@ const ViewDiplomas = ({
 
   return (
     <div className="view-diplomas">
-      <h2>🎓 My Diplomas</h2>
+      <h2>My Diplomas</h2>
       <p className="section-description">
         View all diploma NFTs you own ({diplomas.length} total)
       </p>
@@ -112,12 +111,12 @@ const ViewDiplomas = ({
         {diplomas.map((diploma) => (
           <div key={diploma.tokenId} className={`diploma-card ${!diploma.isValid ? 'revoked' : ''}`}>
             {!diploma.isValid && (
-              <div className="revoked-badge">⚠️ REVOKED</div>
+              <div className="revoked-badge">REVOKED</div>
             )}
             
             <div className="diploma-header">
               <h3>Diploma #{diploma.tokenId}</h3>
-              {diploma.isValid && <span className="valid-badge">✓ Valid</span>}
+              {diploma.isValid && <span className="valid-badge">Valid</span>}
             </div>
 
             {diploma.metadata ? (
@@ -138,7 +137,7 @@ const ViewDiplomas = ({
                         }}
                       />
                       <div className="image-placeholder" style={{display: 'none'}}>
-                        📄 Diploma File
+                        Diploma File
                       </div>
                     </a>
                   </div>
@@ -180,7 +179,7 @@ const ViewDiplomas = ({
                 rel="noopener noreferrer"
                 className="btn btn-secondary btn-sm"
               >
-                View on Etherscan →
+                View on Etherscan
               </a>
             </div>
           </div>

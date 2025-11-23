@@ -63,7 +63,7 @@ const VerifyDiploma = ({
     return (
       <div className="verify-diploma">
         <div className="alert alert-warning">
-          <p>⚠️ Please switch to Sepolia network to verify diplomas</p>
+          <p>Please switch to Sepolia network to verify diplomas</p>
         </div>
       </div>
     );
@@ -71,7 +71,7 @@ const VerifyDiploma = ({
 
   return (
     <div className="verify-diploma">
-      <h2>🔍 Verify Diploma</h2>
+      <h2>Verify Diploma</h2>
       <p className="section-description">
         Enter a diploma token ID to verify its authenticity on the blockchain
       </p>
@@ -109,7 +109,6 @@ const VerifyDiploma = ({
 
       {error && (
         <div className="alert alert-error">
-          <div className="error-icon">❌</div>
           <div>
             <h3>Verification Failed</h3>
             <p>{error}</p>
@@ -120,9 +119,6 @@ const VerifyDiploma = ({
       {verificationResult && (
         <div className={`verification-result ${verificationResult.isValid ? 'valid' : 'invalid'}`}>
           <div className="result-header">
-            <div className="status-icon">
-              {verificationResult.isValid ? '✅' : '⚠️'}
-            </div>
             <div className="status-text">
               <h3>
                 {verificationResult.isValid ? 'Valid Diploma' : 'Invalid / Revoked Diploma'}
@@ -228,7 +224,7 @@ const VerifyDiploma = ({
                 rel="noopener noreferrer"
                 className="btn btn-secondary"
               >
-                View on Etherscan →
+                View on Etherscan
               </a>
             </div>
           </div>

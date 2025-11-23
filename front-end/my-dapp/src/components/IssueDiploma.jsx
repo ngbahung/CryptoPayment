@@ -172,7 +172,7 @@ const IssueDiploma = ({
     return (
       <div className="issue-diploma">
         <div className="alert alert-warning">
-          <p>⚠️ Please switch to Sepolia network to issue diplomas</p>
+          <p>Please switch to Sepolia network to issue diplomas</p>
         </div>
       </div>
     );
@@ -180,7 +180,7 @@ const IssueDiploma = ({
 
   return (
     <div className="issue-diploma">
-      <h2>🎓 Issue Diploma</h2>
+      <h2>Issue Diploma</h2>
       <p className="section-description">
         Issue a new diploma NFT with metadata stored on IPFS
       </p>
@@ -304,7 +304,7 @@ const IssueDiploma = ({
           </small>
           {diplomaFile && (
             <div className="file-preview">
-              📄 {diplomaFile.name} ({(diplomaFile.size / 1024).toFixed(2)} KB)
+              {diplomaFile.name} ({(diplomaFile.size / 1024).toFixed(2)} KB)
             </div>
           )}
         </div>
@@ -327,13 +327,13 @@ const IssueDiploma = ({
 
       {error && (
         <div className="alert alert-error">
-          <p>❌ {error}</p>
+          <p>{error}</p>
         </div>
       )}
 
       {success && (
         <div className="alert alert-success">
-          <p>✅ {success}</p>
+          <p>{success}</p>
           <div className="success-details">
             {tokenId && <p><strong>Token ID:</strong> {tokenId}</p>}
             {txHash && (
@@ -343,7 +343,7 @@ const IssueDiploma = ({
                 rel="noopener noreferrer"
                 className="tx-link"
               >
-                View Transaction →
+                View Transaction
               </a>
             )}
           </div>
