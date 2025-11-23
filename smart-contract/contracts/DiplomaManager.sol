@@ -96,6 +96,52 @@ contract DiplomaManager is ERC721, ERC721URIStorage, ERC721Enumerable, AccessCon
     }
 
     /**
+     * @dev Issue multiple diplomas in a single batch transaction
+     * @param recipients Array of addresses to receive the diploma NFTs
+     * @param metadataURIs Array of IPFS URIs containing diploma metadata
+     * @return tokenIds Array of newly minted diploma token IDs
+     */
+    function batchIssueDiploma(address[] memory recipients, string[] memory metadataURIs) 
+        external 
+        onlyRole(ISSUER_ROLE) 
+        returns (uint256[] memory) 
+    {
+        require(recipients.length > 0, "DiplomaManager: empty recipients array");
+        require(recipients.length == metadataURIs.length, "DiplomaManager: array length mismatch");
+        require(address(paymentToken) != address(0), "DiplomaManager: payment token not set");
+
+        uint256 totalPayment = issuancePrice * recipients.length;
+        
+        // Transfer total payment from issuer to contract
+        require(
+            paymentToken.transferFrom(msg.sender, address(this), totalPayment),
+            "DiplomaManager: batch payment transfer failed"
+        );
+
+        uint256[] memory tokenIds = new uint256[](recipients.length);
+        
+        for (uint256 i = 0; i < recipients.length; i++) {
+            require(recipients[i] != address(0), "DiplomaManager: invalid recipient");
+            require(bytes(metadataURIs[i]).length > 0, "DiplomaManager: empty metadata URI");
+            
+            uint256 tokenId = _nextTokenId++;
+            _safeMint(recipients[i], tokenId);
+            _setTokenURI(tokenId, metadataURIs[i]);
+            
+            diplomaInfo[tokenId] = DiplomaInfo({
+                recipient: recipients[i],
+                issueDate: block.timestamp,
+                isValid: true
+            });
+            
+            emit DiplomaIssued(tokenId, recipients[i], metadataURIs[i], block.timestamp);
+            tokenIds[i] = tokenId;
+        }
+        
+        return tokenIds;
+    }
+
+    /**
      * @dev Verify a diploma by token ID
      * @param tokenId The token ID to verify
      * @return isValid Whether the diploma is valid

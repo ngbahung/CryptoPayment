@@ -6,6 +6,7 @@ import useRoles from './hooks/useRoles';
 import WalletConnect from './components/WalletConnect';
 import ApproveToken from './components/ApproveToken';
 import IssueDiploma from './components/IssueDiploma';
+import BatchIssueDiploma from './components/BatchIssueDiploma';
 import ViewDiplomas from './components/ViewDiplomas';
 import VerifyDiploma from './components/VerifyDiploma';
 import AdminPanel from './components/AdminPanel';
@@ -35,8 +36,10 @@ function App() {
     approveEDU,
     getAllowance,
     issueDiploma,
+    batchIssueDiploma,
     verifyDiploma,
     getDiplomasByOwner,
+    getAllDiplomas,
     getIssuancePrice,
     setIssuancePrice,
     addIssuer,
@@ -54,11 +57,12 @@ function App() {
 
   // Build tabs based on user roles
   const tabs = [
-    { id: 'approve', label: 'Approve Tokens', visible: true },
-    { id: 'issue', label: 'Issue Diploma', visible: isIssuer, requiresRole: 'ISSUER' },
-    { id: 'view', label: 'My Diplomas', visible: true },
-    { id: 'verify', label: 'Verify', visible: true },
-    { id: 'admin', label: 'Admin', visible: isAdmin, requiresRole: 'ADMIN' },
+    { id: 'approve', label: '💰 Approve Tokens', visible: true },
+    { id: 'issue', label: '🎓 Issue Diploma', visible: isIssuer, requiresRole: 'ISSUER' },
+    { id: 'batch', label: '📚 Batch Issue', visible: isIssuer, requiresRole: 'ISSUER' },
+    { id: 'view', label: '📜 My Diplomas', visible: true },
+    { id: 'verify', label: '🔍 Verify', visible: true },
+    { id: 'admin', label: '⚙️ Admin', visible: isAdmin, requiresRole: 'ADMIN' },
   ].filter(tab => tab.visible);
 
   // Auto-switch tab if current tab becomes unavailable
@@ -176,6 +180,18 @@ function App() {
                       />
                     )}
 
+                    {activeTab === 'batch' && (
+                      <BatchIssueDiploma
+                        account={account}
+                        isIssuer={isIssuer}
+                        batchIssueDiploma={batchIssueDiploma}
+                        getIssuancePrice={getIssuancePrice}
+                        getEDUBalance={getEDUBalance}
+                        getAllowance={getAllowance}
+                        isCorrectNetwork={isCorrectNetwork}
+                      />
+                    )}
+
                     {activeTab === 'view' && (
                       <ViewDiplomas
                         account={account}
@@ -200,6 +216,7 @@ function App() {
                         addIssuer={addIssuer}
                         removeIssuer={removeIssuer}
                         revokeDiploma={revokeDiploma}
+                        getAllDiplomas={getAllDiplomas}
                         isCorrectNetwork={isCorrectNetwork}
                       />
                     )}

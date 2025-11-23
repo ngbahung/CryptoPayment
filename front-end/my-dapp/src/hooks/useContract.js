@@ -1,5 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { getEDUTokenContract, getDiplomaManagerContract } from '../utils/contractHelpers';
+import { batchFetchMetadata } from '../services/metadataCache';
+import { parseDiplomaMetadata } from '../utils/contractHelpers';
 
 const useContract = (web3, account) => {
   const [eduTokenContract, setEduTokenContract] = useState(null);
@@ -102,6 +104,46 @@ const useContract = (web3, account) => {
       return { receipt, tokenId };
     } catch (err) {
       console.error('Error issuing diploma:', err);
+      setError(err.message);
+      throw err;
+    } finally {
+      setLoading(false);
+    }
+  }, [diplomaManagerContract, account]);
+
+  const batchIssueDiploma = useCallback(async (recipients, metadataURIs) => {
+    if (!diplomaManagerContract || !account) {
+      throw new Error('DiplomaManager contract not initialized or no account');
+    }
+
+    if (recipients.length !== metadataURIs.length) {
+      throw new Error('Recipients and metadataURIs arrays must have the same length');
+    }
+
+    try {
+      setLoading(true);
+      setError(null);
+      
+      const receipt = await diplomaManagerContract.methods.batchIssueDiploma(recipients, metadataURIs).send({ from: account });
+      
+      // Extract token IDs from events
+      const tokenIds = [];
+      if (receipt.events && receipt.events.DiplomaIssued) {
+        // Handle both single and multiple events
+        if (Array.isArray(receipt.events.DiplomaIssued)) {
+          // Multiple events
+          receipt.events.DiplomaIssued.forEach(event => {
+            tokenIds.push(event.returnValues.tokenId);
+          });
+        } else {
+          // Single event
+          tokenIds.push(receipt.events.DiplomaIssued.returnValues.tokenId);
+        }
+      }
+
+      return { receipt, tokenIds };
+    } catch (err) {
+      console.error('Error batch issuing diplomas:', err);
       setError(err.message);
       throw err;
     } finally {
@@ -274,6 +316,94 @@ const useContract = (web3, account) => {
     }
   }, [diplomaManagerContract]);
 
+  const getAllDiplomas = useCallback(async (onProgress = null) => {
+    if (!diplomaManagerContract) {
+      throw new Error('DiplomaManager contract not initialized');
+    }
+
+    try {
+      setLoading(true);
+      setError(null);
+
+      // Get total supply of diplomas
+      const totalSupply = await diplomaManagerContract.methods.totalSupply().call();
+      const total = Number(totalSupply);
+
+      if (total === 0) {
+        if (onProgress) onProgress(100, 100);
+        return [];
+      }
+
+      const diplomas = [];
+      const metadataURIs = [];
+
+      // First pass: Fetch blockchain data for all diplomas
+      for (let i = 0; i < total; i++) {
+        try {
+          const tokenId = await diplomaManagerContract.methods.tokenByIndex(i).call();
+          const tokenURI = await diplomaManagerContract.methods.tokenURI(tokenId).call();
+          const info = await diplomaManagerContract.methods.getDiplomaInfo(tokenId).call();
+          const owner = await diplomaManagerContract.methods.ownerOf(tokenId).call();
+
+          diplomas.push({
+            tokenId: tokenId.toString(),
+            tokenURI,
+            recipient: info.recipient,
+            owner,
+            issueDate: info.issueDate,
+            isValid: info.isValid,
+            metadata: null, // Will be filled in next step
+          });
+
+          metadataURIs.push(tokenURI);
+
+          // Report blockchain fetch progress (0-50% of total)
+          if (onProgress) {
+            const blockchainProgress = Math.floor(((i + 1) / total) * 50);
+            onProgress(blockchainProgress, 100);
+          }
+        } catch (err) {
+          console.error(`Error fetching diploma at index ${i}:`, err);
+        }
+      }
+
+      // Second pass: Batch fetch IPFS metadata with caching
+      const metadataList = await batchFetchMetadata(
+        metadataURIs,
+        (current, metadataTotal) => {
+          // Report IPFS fetch progress (50-100% of total)
+          if (onProgress) {
+            const ipfsProgress = 50 + Math.floor((current / metadataTotal) * 50);
+            onProgress(ipfsProgress, 100);
+          }
+        },
+        5 // Batch size
+      );
+
+      // Third pass: Parse and attach metadata to diplomas
+      diplomas.forEach((diploma, index) => {
+        if (metadataList[index]) {
+          try {
+            diploma.metadata = parseDiplomaMetadata(metadataList[index]);
+          } catch (err) {
+            console.error(`Error parsing metadata for token ${diploma.tokenId}:`, err);
+            diploma.metadata = null;
+          }
+        }
+      });
+
+      if (onProgress) onProgress(100, 100);
+
+      return diplomas;
+    } catch (err) {
+      console.error('Error getting all diplomas:', err);
+      setError(err.message);
+      throw err;
+    } finally {
+      setLoading(false);
+    }
+  }, [diplomaManagerContract]);
+
   return {
     eduTokenContract,
     diplomaManagerContract,
@@ -285,8 +415,10 @@ const useContract = (web3, account) => {
     getAllowance,
     // DiplomaManager functions
     issueDiploma,
+    batchIssueDiploma,
     verifyDiploma,
     getDiplomasByOwner,
+    getAllDiplomas,
     getIssuancePrice,
     // Admin functions
     setIssuancePrice,

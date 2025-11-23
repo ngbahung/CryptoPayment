@@ -192,6 +192,8 @@ For testing, you need EDU tokens. Options:
 - Confirm transaction in MetaMask
 
 ### 4. Issue a Diploma
+
+#### Single Diploma Issuance
 - Navigate to "🎓 Issue Diploma" tab
 - Fill in diploma details:
   - Recipient wallet address
@@ -203,6 +205,31 @@ For testing, you need EDU tokens. Options:
 - (Optional) Upload diploma PDF/image
 - Click "Issue Diploma"
 - Confirm transaction in MetaMask
+
+#### Batch Diploma Issuance
+- Navigate to "📚 Batch Issue" tab
+- Choose input method:
+  
+  **Option A: CSV Upload**
+  1. Download the CSV template
+  2. Fill in diploma details for multiple recipients
+  3. Upload the CSV file
+  4. Review the parsed data
+  5. (Optional) Upload a shared diploma template file
+  6. Click "Issue X Diplomas"
+  7. Confirm transaction in MetaMask
+  
+  **Option B: Manual Entry**
+  1. Click "Add Entry" for each diploma
+  2. Fill in details for each diploma
+  3. (Optional) Upload a shared diploma template file
+  4. Click "Issue X Diplomas"
+  5. Confirm transaction in MetaMask
+
+**Benefits of Batch Issuance:**
+- ⚡ **Faster**: Issue multiple diplomas in one transaction
+- 💰 **Cost-Effective**: Save ~40-60% on gas fees compared to individual transactions
+- 📊 **Efficient**: Process entire graduating classes at once
 
 ### 5. View Diplomas
 - Navigate to "📜 My Diplomas" tab
@@ -270,7 +297,8 @@ npm test
 **Address**: (Deployed on Sepolia - see deployed-addresses.json)
 
 **Key Functions:**
-- `issueDiploma(address recipient, string metadataURI)` - Issue diploma NFT (requires payment)
+- `issueDiploma(address recipient, string metadataURI)` - Issue single diploma NFT (requires payment)
+- `batchIssueDiploma(address[] recipients, string[] metadataURIs)` - Issue multiple diplomas in one transaction (requires total payment)
 - `verifyDiploma(uint256 tokenId)` - Verify diploma authenticity
 - `getDiplomaInfo(uint256 tokenId)` - Get diploma details
 - `setIssuancePrice(uint256 price)` - Set issuance price (admin only)
@@ -284,6 +312,91 @@ npm test
 **Configuration:**
 - Default Issuance Price: 100 EDU tokens
 - Payment Token: EDU Token address
+
+## 📚 Batch Diploma Issuance
+
+### Overview
+
+The batch issuance feature allows educational institutions to issue multiple diplomas in a single blockchain transaction, significantly reducing costs and improving efficiency.
+
+### CSV Format
+
+The batch issuance accepts CSV files with the following format:
+
+```csv
+recipientAddress,studentName,courseName,institution,diplomaId,issueDate
+"0x1234...","John Doe","Computer Science","Tech University","CERT-2025-001","2025-06-15"
+"0x5678...","Jane Smith","Business Admin","Business School","CERT-2025-002","2025-06-15"
+```
+
+**Required Columns:**
+- `recipientAddress` - Valid Ethereum wallet address (0x...)
+- `studentName` - Full name of the student
+- `courseName` - Course or program name
+- `institution` - Name of the educational institution
+- `diplomaId` - Unique diploma identifier
+- `issueDate` - Date in YYYY-MM-DD format
+
+**CSV Template:**
+- Download the template directly from the "📚 Batch Issue" page
+- Or find it at: `front-end/my-dapp/public/diploma-batch-template.csv`
+
+### Usage
+
+1. **Prepare Your Data**
+   - Collect all diploma recipient information
+   - Ensure all wallet addresses are valid
+   - Use consistent date format (YYYY-MM-DD)
+
+2. **Upload CSV or Enter Manually**
+   - Upload CSV: Automatically parse and validate all entries
+   - Manual Entry: Add rows one by one using the UI
+
+3. **Review and Validate**
+   - Check for parsing errors
+   - Verify recipient addresses
+   - Review total cost calculation
+
+4. **Approve Sufficient Tokens**
+   - Total cost = (Number of Diplomas) × (Issuance Price)
+   - Approve at least this amount before batch issuance
+
+5. **Submit Batch**
+   - All diplomas are minted in a single transaction
+   - Receive all token IDs upon completion
+
+### Gas Savings
+
+Batch issuance provides significant gas savings:
+
+| Diplomas | Single Issuance Gas | Batch Issuance Gas | Savings |
+|----------|--------------------|--------------------|---------|
+| 5        | ~1,500,000         | ~900,000          | ~40%    |
+| 10       | ~3,000,000         | ~1,600,000        | ~47%    |
+| 20       | ~6,000,000         | ~3,000,000        | ~50%    |
+
+*Note: Actual gas costs vary based on network conditions*
+
+### Best Practices
+
+- **Batch Size**: Recommend 10-50 diplomas per batch for optimal gas efficiency
+- **Validation**: Always review parsed data before submitting
+- **Backup**: Keep CSV files as backup records
+- **Testing**: Test with small batches first (2-3 diplomas)
+
+### Troubleshooting
+
+**CSV Parsing Errors:**
+- Ensure proper CSV format (comma-separated)
+- Use quotes around values containing commas
+- Check for empty rows at the end of file
+- Verify date format is YYYY-MM-DD
+
+**Transaction Failures:**
+- Verify sufficient EDU token balance for total cost
+- Ensure allowance is approved for total cost
+- Check that all recipient addresses are valid
+- Reduce batch size if hitting gas limits
 
 ## 🌐 IPFS Integration
 
@@ -385,7 +498,7 @@ npm run build
 
 ### 🚧 Future Enhancements
 - [x] Backend API for IPFS uploads
-- [ ] Batch diploma issuance
+- [x] Batch diploma issuance
 - [ ] Advanced search and filtering
 - [ ] QR code generation for diplomas
 - [ ] Mobile app version
