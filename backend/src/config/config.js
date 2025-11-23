@@ -1,0 +1,58 @@
+require('dotenv').config();
+
+const config = {
+  // Pinata API credentials
+  pinata: {
+    apiKey: process.env.PINATA_API_KEY,
+    secretKey: process.env.PINATA_SECRET_KEY,
+  },
+
+  // Server configuration
+  port: process.env.PORT || 3001,
+
+  // CORS configuration
+  allowedOrigins: process.env.ALLOWED_ORIGINS 
+    ? process.env.ALLOWED_ORIGINS.split(',').map(origin => origin.trim())
+    : ['http://localhost:3000'],
+
+  // File upload configuration
+  maxFileSize: parseInt(process.env.MAX_FILE_SIZE) || 10 * 1024 * 1024, // 10MB default
+
+  // Rate limiting configuration
+  rateLimit: {
+    windowMs: 15 * 60 * 1000, // 15 minutes
+    max: 100, // Limit each IP to 100 requests per windowMs
+  },
+
+  // Allowed file types
+  allowedMimeTypes: [
+    'application/pdf',
+    'image/jpeg',
+    'image/jpg',
+    'image/png',
+  ],
+};
+
+// Validate required configuration
+const validateConfig = () => {
+  const errors = [];
+
+  if (!config.pinata.apiKey) {
+    errors.push('PINATA_API_KEY is required');
+  }
+
+  if (!config.pinata.secretKey) {
+    errors.push('PINATA_SECRET_KEY is required');
+  }
+
+  if (errors.length > 0) {
+    console.error('Configuration errors:');
+    errors.forEach(error => console.error(`  - ${error}`));
+    console.error('\nPlease check your .env file and ensure all required variables are set.');
+    console.error('See env.example for reference.\n');
+    process.exit(1);
+  }
+};
+
+module.exports = { config, validateConfig };
+

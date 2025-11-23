@@ -306,28 +306,43 @@ Each diploma NFT has metadata stored on IPFS:
 }
 ```
 
-### IPFS Setup (Optional)
+### IPFS Setup
 
-For production, set up Pinata for IPFS uploads:
+The project includes a backend API for IPFS uploads via Pinata:
 
 1. Sign up at [pinata.cloud](https://pinata.cloud/)
-2. Generate API keys
-3. Update `front-end/my-dapp/src/services/ipfsService.js`
+2. Generate API keys (enable pinFileToIPFS and pinJSONToIPFS permissions)
+3. Configure backend `.env` file with your Pinata credentials
+4. Start the backend server: `cd backend && npm start`
 
-**Note:** Current implementation uses mock IPFS CIDs for testing. Implement actual IPFS uploads for production.
+The frontend will automatically use the backend API for IPFS uploads.
 
 ## 🚢 Production Deployment
 
-### Backend API (Optional)
+### Backend API
 
-For IPFS uploads via backend:
+The backend API handles IPFS uploads via Pinata. See `backend/README.md` for detailed documentation.
+
+**Quick Start:**
 
 ```bash
 cd backend
 npm install
-# Configure Pinata keys in .env
+
+# Create .env file with your Pinata credentials
+cp env.example .env
+# Edit .env and add your PINATA_API_KEY and PINATA_SECRET_KEY
+
+# Start the server
 npm start
 ```
+
+Server will run on `http://localhost:3001`
+
+**API Endpoints:**
+- `POST /api/upload-diploma` - Upload diploma files
+- `POST /api/upload-metadata` - Upload metadata JSON
+- `GET /api/health` - Health check
 
 ### Frontend Deployment
 
@@ -369,7 +384,7 @@ npm run build
 - [x] IPFS integration (basic)
 
 ### 🚧 Future Enhancements
-- [ ] Backend API for IPFS uploads
+- [x] Backend API for IPFS uploads
 - [ ] Batch diploma issuance
 - [ ] Advanced search and filtering
 - [ ] QR code generation for diplomas
