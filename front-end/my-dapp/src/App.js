@@ -1,15 +1,27 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import './App.css';
 import useWallet from './hooks/useWallet';
 import useContract from './hooks/useContract';
+import useRoles from './hooks/useRoles';
 import WalletConnect from './components/WalletConnect';
 import ApproveToken from './components/ApproveToken';
 import IssueDiploma from './components/IssueDiploma';
+import BatchIssueDiploma from './components/BatchIssueDiploma';
 import ViewDiplomas from './components/ViewDiplomas';
 import VerifyDiploma from './components/VerifyDiploma';
+import AdminPanel from './components/AdminPanel';
 
 function App() {
-  const [activeTab, setActiveTab] = useState('approve');
+  // Check URL hash for deep linking (e.g., #verify?tokenId=123)
+  const getInitialTab = () => {
+    const hash = window.location.hash;
+    if (hash.startsWith('#verify')) {
+      return 'verify';
+    }
+    return 'approve';
+  };
+
+  const [activeTab, setActiveTab] = useState(getInitialTab());
   
   // Wallet hook
   const {
@@ -28,21 +40,62 @@ function App() {
 
   // Contract hook
   const {
+    diplomaManagerContract,
     getEDUBalance,
     approveEDU,
     getAllowance,
     issueDiploma,
+    batchIssueDiploma,
     verifyDiploma,
     getDiplomasByOwner,
+    getAllDiplomas,
     getIssuancePrice,
+    setIssuancePrice,
+    addIssuer,
+    removeIssuer,
+    revokeDiploma,
   } = useContract(web3, account);
 
+  // Roles hook
+  const {
+    isAdmin,
+    isIssuer,
+    roles,
+    rolesLoading,
+  } = useRoles(diplomaManagerContract, account);
+
+  // Build tabs based on user roles
   const tabs = [
-    { id: 'approve', label: 'Approve Tokens' },
-    { id: 'issue', label: 'Issue Diploma' },
-    { id: 'view', label: 'My Diplomas' },
-    { id: 'verify', label: 'Verify' },
-  ];
+    { id: 'approve', label: '💰 Approve Tokens', visible: true },
+    { id: 'issue', label: '🎓 Issue Diploma', visible: isIssuer, requiresRole: 'ISSUER' },
+    { id: 'batch', label: '📚 Batch Issue', visible: isIssuer, requiresRole: 'ISSUER' },
+    { id: 'view', label: '📜 My Diplomas', visible: true },
+    { id: 'verify', label: '🔍 Verify', visible: true },
+    { id: 'admin', label: '⚙️ Admin', visible: isAdmin, requiresRole: 'ADMIN' },
+  ].filter(tab => tab.visible);
+
+  // Auto-switch tab if current tab becomes unavailable
+  useEffect(() => {
+    if (!rolesLoading && isConnected) {
+      const currentTabExists = tabs.find(tab => tab.id === activeTab);
+      if (!currentTabExists && tabs.length > 0) {
+        setActiveTab(tabs[0].id);
+      }
+    }
+  }, [rolesLoading, isConnected, activeTab, tabs]);
+
+  // Handle deep linking from URL hash changes
+  useEffect(() => {
+    const handleHashChange = () => {
+      const hash = window.location.hash;
+      if (hash.startsWith('#verify') && activeTab !== 'verify') {
+        setActiveTab('verify');
+      }
+    };
+
+    window.addEventListener('hashchange', handleHashChange);
+    return () => window.removeEventListener('hashchange', handleHashChange);
+  }, [activeTab]);
 
   return (
     <div className="App">
@@ -66,6 +119,8 @@ function App() {
               onDisconnect={disconnect}
               onSwitchNetwork={switchToSepolia}
               isMetaMaskInstalled={isMetaMaskInstalled}
+              roles={roles}
+              rolesLoading={rolesLoading}
             />
           </div>
         </div>
@@ -100,59 +155,97 @@ function App() {
           </div>
         ) : (
           <>
-            <nav className="app-nav">
-              <div className="nav-tabs">
-                {tabs.map((tab) => (
-                  <button
-                    key={tab.id}
-                    className={`nav-tab ${activeTab === tab.id ? 'active' : ''}`}
-                    onClick={() => setActiveTab(tab.id)}
-                  >
-                    <span className="tab-label">{tab.label}</span>
-                  </button>
-                ))}
+            {rolesLoading ? (
+              <div className="loading-roles">
+                <span className="spinner"></span>
+                <p>Loading your permissions...</p>
               </div>
-            </nav>
+            ) : (
+              <>
+                <nav className="app-nav">
+                  <div className="nav-tabs">
+                    {tabs.map((tab) => (
+                      <button
+                        key={tab.id}
+                        className={`nav-tab ${activeTab === tab.id ? 'active' : ''}`}
+                        onClick={() => setActiveTab(tab.id)}
+                        title={tab.requiresRole ? `Requires ${tab.requiresRole} role` : ''}
+                      >
+                        <span className="tab-label">{tab.label}</span>
+                        {tab.requiresRole && <span className="role-indicator">{tab.requiresRole}</span>}
+                      </button>
+                    ))}
+                  </div>
+                </nav>
 
-            <div className="app-content">
-              <div className="content-wrapper">
-                {activeTab === 'approve' && (
-                  <ApproveToken
-                    account={account}
-                    getEDUBalance={getEDUBalance}
-                    approveEDU={approveEDU}
-                    getAllowance={getAllowance}
-                    isCorrectNetwork={isCorrectNetwork}
-                  />
-                )}
+                <div className="app-content">
+                  <div className="content-wrapper">
+                    {activeTab === 'approve' && (
+                      <ApproveToken
+                        account={account}
+                        getEDUBalance={getEDUBalance}
+                        approveEDU={approveEDU}
+                        getAllowance={getAllowance}
+                        isCorrectNetwork={isCorrectNetwork}
+                      />
+                    )}
 
-                {activeTab === 'issue' && (
-                  <IssueDiploma
-                    account={account}
-                    issueDiploma={issueDiploma}
-                    getIssuancePrice={getIssuancePrice}
-                    getEDUBalance={getEDUBalance}
-                    getAllowance={getAllowance}
-                    isCorrectNetwork={isCorrectNetwork}
-                  />
-                )}
+                    {activeTab === 'issue' && (
+                      <IssueDiploma
+                        account={account}
+                        isIssuer={isIssuer}
+                        issueDiploma={issueDiploma}
+                        getIssuancePrice={getIssuancePrice}
+                        getEDUBalance={getEDUBalance}
+                        getAllowance={getAllowance}
+                        isCorrectNetwork={isCorrectNetwork}
+                      />
+                    )}
 
-                {activeTab === 'view' && (
-                  <ViewDiplomas
-                    account={account}
-                    getDiplomasByOwner={getDiplomasByOwner}
-                    isCorrectNetwork={isCorrectNetwork}
-                  />
-                )}
+                    {activeTab === 'batch' && (
+                      <BatchIssueDiploma
+                        account={account}
+                        isIssuer={isIssuer}
+                        batchIssueDiploma={batchIssueDiploma}
+                        getIssuancePrice={getIssuancePrice}
+                        getEDUBalance={getEDUBalance}
+                        getAllowance={getAllowance}
+                        isCorrectNetwork={isCorrectNetwork}
+                      />
+                    )}
 
-                {activeTab === 'verify' && (
-                  <VerifyDiploma
-                    verifyDiploma={verifyDiploma}
-                    isCorrectNetwork={isCorrectNetwork}
-                  />
-                )}
-              </div>
-            </div>
+                    {activeTab === 'view' && (
+                      <ViewDiplomas
+                        account={account}
+                        getDiplomasByOwner={getDiplomasByOwner}
+                        isCorrectNetwork={isCorrectNetwork}
+                      />
+                    )}
+
+                    {activeTab === 'verify' && (
+                      <VerifyDiploma
+                        verifyDiploma={verifyDiploma}
+                        isCorrectNetwork={isCorrectNetwork}
+                      />
+                    )}
+
+                    {activeTab === 'admin' && (
+                      <AdminPanel
+                        account={account}
+                        isAdmin={isAdmin}
+                        setIssuancePrice={setIssuancePrice}
+                        getIssuancePrice={getIssuancePrice}
+                        addIssuer={addIssuer}
+                        removeIssuer={removeIssuer}
+                        revokeDiploma={revokeDiploma}
+                        getAllDiplomas={getAllDiplomas}
+                        isCorrectNetwork={isCorrectNetwork}
+                      />
+                    )}
+                  </div>
+                </div>
+              </>
+            )}
           </>
         )}
       </main>

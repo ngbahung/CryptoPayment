@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { fetchFromIPFS, getIpfsUrl } from '../services/ipfsService';
 import { parseDiplomaMetadata } from '../utils/contractHelpers';
 import { getEtherscanUrl } from '../utils/constants';
+import DiplomaQRCode from './DiplomaQRCode';
 
 const ViewDiplomas = ({ 
   account, 
@@ -171,6 +172,14 @@ const ViewDiplomas = ({
                 <p className="no-metadata">Metadata not available</p>
               </div>
             )}
+
+            <div className="diploma-qr-section">
+              <DiplomaQRCode 
+                tokenId={diploma.tokenId} 
+                size={180}
+                showDownload={true}
+              />
+            </div>
 
             <div className="diploma-footer">
               <a 

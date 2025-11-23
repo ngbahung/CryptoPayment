@@ -6,6 +6,7 @@ import { getEtherscanUrl } from '../utils/constants';
 
 const IssueDiploma = ({ 
   account,
+  isIssuer,
   issueDiploma, 
   getIssuancePrice,
   getEDUBalance,
@@ -178,8 +179,36 @@ const IssueDiploma = ({
     );
   }
 
+  if (!isIssuer) {
+    return (
+      <div className="issue-diploma">
+        <div className="alert alert-error">
+          <h3>Access Denied - ISSUER_ROLE Required</h3>
+          <p>
+            You do not have the ISSUER_ROLE required to issue diplomas. 
+            This feature is restricted to authorized educational institutions and administrators.
+          </p>
+          <div className="role-info">
+            <h4>To obtain ISSUER_ROLE:</h4>
+            <ol>
+              <li>Contact a system administrator</li>
+              <li>Provide your wallet address: <code>{account}</code></li>
+              <li>The administrator will grant you ISSUER_ROLE using the Admin panel</li>
+            </ol>
+          </div>
+          <p className="role-note">
+            <strong>Note:</strong> Only authorized educational institutions should be granted issuer privileges.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="issue-diploma">
+      <div className="issuer-badge-container">
+        <span className="issuer-badge">✓ Authorized Issuer</span>
+      </div>
       <h2>Issue Diploma</h2>
       <p className="section-description">
         Issue a new diploma NFT with metadata stored on IPFS

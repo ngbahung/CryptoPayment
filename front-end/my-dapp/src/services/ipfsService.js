@@ -1,41 +1,30 @@
-import { IPFS_GATEWAY } from '../utils/constants';
+import { IPFS_GATEWAY, BACKEND_API_URL } from '../utils/constants';
 
 /**
- * Upload file to IPFS via Pinata
- * Note: This is a placeholder. In production, you would either:
- * 1. Use a backend API to handle Pinata uploads
- * 2. Use Pinata's client-side SDK with API keys (not recommended for security)
- * 
+ * Upload file to IPFS via Pinata backend
  * @param {File} file - File to upload
  * @returns {Promise<string>} IPFS CID
  */
 export const uploadFileToIPFS = async (file) => {
   try {
-    // For demo purposes, we'll return a mock CID
-    // In production, implement actual IPFS upload via backend
-    console.warn('IPFS upload not implemented. Using mock CID.');
+    console.log(`Uploading file to IPFS: ${file.name}`);
     
-    // Mock implementation - replace with actual backend call
     const formData = new FormData();
     formData.append('file', file);
     
-    // Uncomment when backend is ready:
-    /*
     const response = await fetch(`${BACKEND_API_URL}/upload-diploma`, {
       method: 'POST',
       body: formData,
     });
     
     if (!response.ok) {
-      throw new Error('Failed to upload file to IPFS');
+      const errorData = await response.json().catch(() => ({}));
+      throw new Error(errorData.error || 'Failed to upload file to IPFS');
     }
     
     const data = await response.json();
+    console.log(`✅ File uploaded to IPFS: ${data.cid}`);
     return data.cid;
-    */
-    
-    // Mock CID for testing
-    return 'QmTest' + Math.random().toString(36).substring(7);
   } catch (error) {
     console.error('Error uploading file to IPFS:', error);
     throw error;
@@ -49,12 +38,8 @@ export const uploadFileToIPFS = async (file) => {
  */
 export const uploadMetadataToIPFS = async (metadata) => {
   try {
-    // For demo purposes, we'll return a mock CID
-    // In production, implement actual IPFS upload via backend
-    console.warn('IPFS metadata upload not implemented. Using mock CID.');
+    console.log('Uploading metadata to IPFS:', metadata.name);
     
-    // Uncomment when backend is ready:
-    /*
     const response = await fetch(`${BACKEND_API_URL}/upload-metadata`, {
       method: 'POST',
       headers: {
@@ -64,15 +49,13 @@ export const uploadMetadataToIPFS = async (metadata) => {
     });
     
     if (!response.ok) {
-      throw new Error('Failed to upload metadata to IPFS');
+      const errorData = await response.json().catch(() => ({}));
+      throw new Error(errorData.error || 'Failed to upload metadata to IPFS');
     }
     
     const data = await response.json();
+    console.log(`✅ Metadata uploaded to IPFS: ${data.cid}`);
     return data.cid;
-    */
-    
-    // Mock CID for testing
-    return 'QmMeta' + Math.random().toString(36).substring(7);
   } catch (error) {
     console.error('Error uploading metadata to IPFS:', error);
     throw error;
