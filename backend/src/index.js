@@ -77,7 +77,7 @@ const startServer = async () => {
     }
 
     // Start listening
-    app.listen(config.port, () => {
+    const server = app.listen(config.port, () => {
       console.log('\n========================================');
       console.log('🚀 Diploma DApp IPFS API Server');
       console.log('========================================');
@@ -93,6 +93,21 @@ const startServer = async () => {
       console.log('  POST /api/upload-diploma - Upload diploma file');
       console.log('  POST /api/upload-metadata - Upload metadata JSON');
       console.log('\n✅ Server is ready to accept requests\n');
+    });
+
+    // Handle port already in use error
+    server.on('error', (error) => {
+      if (error.code === 'EADDRINUSE') {
+        console.error(`\n❌ Port ${config.port} is already in use!`);
+        console.error(`\n💡 Để giải quyết:`);
+        console.error(`   1. Dừng process đang dùng port ${config.port}:`);
+        console.error(`      Windows: netstat -ano | findstr :${config.port}`);
+        console.error(`      Sau đó: taskkill /PID <PID> /F`);
+        console.error(`   2. Hoặc đổi port trong file backend/.env: PORT=<port_mới>\n`);
+        process.exit(1);
+      } else {
+        throw error;
+      }
     });
   } catch (error) {
     console.error('❌ Failed to start server:', error);

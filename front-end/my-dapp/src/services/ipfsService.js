@@ -1,6 +1,40 @@
 import { IPFS_GATEWAY, BACKEND_API_URL } from '../utils/constants';
 
 /**
+ * Check if backend server is available
+ * @returns {Promise<boolean>} True if backend is available
+ */
+/**
+ * Check if backend server is available
+ * @returns {Promise<boolean>} True if backend is available
+ */
+export const checkBackendHealth = async () => {
+  try {
+    // Remove /api from URL and add /api/health
+    const baseUrl = BACKEND_API_URL.replace('/api', '');
+    const healthUrl = `${baseUrl}/api/health`;
+    
+    // Create AbortController for timeout
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 5000); // 5 second timeout
+    
+    const response = await fetch(healthUrl, {
+      method: 'GET',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      signal: controller.signal,
+    });
+    
+    clearTimeout(timeoutId);
+    return response.ok;
+  } catch (error) {
+    console.error('Backend health check failed:', error);
+    return false;
+  }
+};
+
+/**
  * Upload file to IPFS via Pinata backend
  * @param {File} file - File to upload
  * @returns {Promise<string>} IPFS CID
@@ -19,7 +53,14 @@ export const uploadFileToIPFS = async (file) => {
     
     if (!response.ok) {
       const errorData = await response.json().catch(() => ({}));
-      throw new Error(errorData.error || 'Failed to upload file to IPFS');
+      const errorMessage = errorData.error || `HTTP ${response.status}: Failed to upload file to IPFS`;
+      
+      // Check if it's a network error
+      if (!response.status) {
+        throw new Error('Failed to connect to backend server. Please ensure the backend is running on http://localhost:3001');
+      }
+      
+      throw new Error(errorMessage);
     }
     
     const data = await response.json();
@@ -27,6 +68,12 @@ export const uploadFileToIPFS = async (file) => {
     return data.cid;
   } catch (error) {
     console.error('Error uploading file to IPFS:', error);
+    
+    // Provide more helpful error messages
+    if (error.message.includes('Failed to fetch') || error.message.includes('NetworkError')) {
+      throw new Error('Cannot connect to backend server. Please ensure:\n1. Backend server is running on http://localhost:3001\n2. Check backend/.env file has PINATA_API_KEY and PINATA_SECRET_KEY\n3. Check browser console for CORS errors');
+    }
+    
     throw error;
   }
 };
@@ -50,7 +97,14 @@ export const uploadMetadataToIPFS = async (metadata) => {
     
     if (!response.ok) {
       const errorData = await response.json().catch(() => ({}));
-      throw new Error(errorData.error || 'Failed to upload metadata to IPFS');
+      const errorMessage = errorData.error || `HTTP ${response.status}: Failed to upload metadata to IPFS`;
+      
+      // Check if it's a network error
+      if (!response.status) {
+        throw new Error('Failed to connect to backend server. Please ensure the backend is running on http://localhost:3001');
+      }
+      
+      throw new Error(errorMessage);
     }
     
     const data = await response.json();
@@ -58,6 +112,12 @@ export const uploadMetadataToIPFS = async (metadata) => {
     return data.cid;
   } catch (error) {
     console.error('Error uploading metadata to IPFS:', error);
+    
+    // Provide more helpful error messages
+    if (error.message.includes('Failed to fetch') || error.message.includes('NetworkError')) {
+      throw new Error('Cannot connect to backend server. Please ensure:\n1. Backend server is running on http://localhost:3001\n2. Check backend/.env file has PINATA_API_KEY and PINATA_SECRET_KEY\n3. Check browser console for CORS errors');
+    }
+    
     throw error;
   }
 };

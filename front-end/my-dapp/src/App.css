@@ -185,6 +185,12 @@ h1, h2, h3, h4, h5, h6 {
   color: white;
 }
 
+.address-container {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+}
+
 .address-link {
   color: white;
   text-decoration: none;
@@ -194,6 +200,43 @@ h1, h2, h3, h4, h5, h6 {
 
 .address-link:hover {
   border-bottom-color: white;
+}
+
+.copy-address-btn {
+  background: rgba(255, 255, 255, 0.2);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  color: white;
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s;
+  font-size: 14px;
+  min-width: 28px;
+  height: 28px;
+  line-height: 1;
+}
+
+.copy-address-btn:hover {
+  background: rgba(255, 255, 255, 0.3);
+  border-color: rgba(255, 255, 255, 0.5);
+}
+
+.copy-address-btn:active {
+  background: rgba(255, 255, 255, 0.4);
+  transform: scale(0.95);
+}
+
+.copy-icon {
+  display: inline-block;
+  font-size: 14px;
+  transition: transform 0.2s;
+}
+
+.copy-address-btn:hover .copy-icon {
+  transform: scale(1.1);
 }
 
 .network-badge {

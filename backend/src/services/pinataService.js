@@ -1,4 +1,4 @@
-const pinataSDK = require('pinata-sdk');
+const pinataSDK = require('@pinata/sdk');
 const { config } = require('../config/config');
 const fs = require('fs');
 const path = require('path');

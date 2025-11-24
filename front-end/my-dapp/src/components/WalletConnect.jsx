@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { formatAddress } from '../utils/contractHelpers';
 import { getEtherscanUrl } from '../utils/constants';
 import { formatRoleDisplay } from '../utils/roleHelpers';
@@ -17,6 +17,35 @@ const WalletConnect = ({
   roles,
   rolesLoading
 }) => {
+  const [copied, setCopied] = useState(false);
+
+  const handleCopyAddress = async () => {
+    if (!account) return;
+    
+    try {
+      await navigator.clipboard.writeText(account);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000); // Reset after 2 seconds
+    } catch (err) {
+      console.error('Failed to copy address:', err);
+      // Fallback for older browsers
+      const textArea = document.createElement('textarea');
+      textArea.value = account;
+      textArea.style.position = 'fixed';
+      textArea.style.opacity = '0';
+      document.body.appendChild(textArea);
+      textArea.select();
+      try {
+        document.execCommand('copy');
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+      } catch (fallbackErr) {
+        console.error('Fallback copy failed:', fallbackErr);
+      }
+      document.body.removeChild(textArea);
+    }
+  };
+
   if (!isMetaMaskInstalled) {
     return (
       <div className="wallet-connect">
@@ -66,14 +95,27 @@ const WalletConnect = ({
         <div className="wallet-details">
           <div className="detail-row">
             <span className="label">Address:</span>
-            <a 
-              href={getEtherscanUrl(account, 'address')}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="address-link"
-            >
-              {formatAddress(account, 6)}
-            </a>
+            <div className="address-container">
+              <a 
+                href={getEtherscanUrl(account, 'address')}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="address-link"
+              >
+                {formatAddress(account, 6)}
+              </a>
+              <button
+                onClick={handleCopyAddress}
+                className="copy-address-btn"
+                title={copied ? "Copied!" : "Copy address"}
+              >
+                {copied ? (
+                  <span className="copy-icon">✓</span>
+                ) : (
+                  <span className="copy-icon">📋</span>
+                )}
+              </button>
+            </div>
           </div>
 
           <div className="detail-row">

@@ -245,7 +245,8 @@ const AdminPanel = ({
       setRevokeTokenId('');
       
       // Refresh diplomas if we're on that section
-      if (activeSection === 'diplomas' && allDiplomas.length > 0) {
+      if (activeSection === 'diplomas') {
+        fetchedSectionRef.current = null;
         fetchAllDiplomas();
       }
     } catch (err) {
@@ -256,17 +257,38 @@ const AdminPanel = ({
     }
   };
 
+  // Ref to track if fetch is in progress to prevent multiple simultaneous fetches
+  const isFetchingRef = React.useRef(false);
+
   // Fetch all diplomas
   const fetchAllDiplomas = useCallback(async () => {
-    if (!getAllDiplomas) return;
+    if (!getAllDiplomas || isFetchingRef.current) return;
 
+    isFetchingRef.current = true;
     setDiplomasLoading(true);
     setDiplomasError('');
     setDiplomasProgress(0);
 
     try {
+      // Throttle progress updates to reduce re-renders
+      let lastProgressUpdate = 0;
+      const progressUpdateInterval = 500; // Update at most every 500ms to reduce re-renders
+      let rafId = null;
+
       const diplomas = await getAllDiplomas((progress) => {
-        setDiplomasProgress(progress);
+        const now = Date.now();
+        // Update immediately on 100% or if enough time has passed
+        if (progress === 100) {
+          if (rafId) cancelAnimationFrame(rafId);
+          setDiplomasProgress(progress);
+        } else if (now - lastProgressUpdate >= progressUpdateInterval) {
+          // Use requestAnimationFrame to batch updates with browser's paint cycle
+          if (rafId) cancelAnimationFrame(rafId);
+          rafId = requestAnimationFrame(() => {
+            setDiplomasProgress(progress);
+            lastProgressUpdate = now;
+          });
+        }
       });
 
       setAllDiplomas(diplomas);
@@ -276,15 +298,37 @@ const AdminPanel = ({
       setDiplomasError(err.message || 'Failed to fetch diplomas');
     } finally {
       setDiplomasLoading(false);
+      isFetchingRef.current = false;
     }
   }, [getAllDiplomas]);
 
-  // Fetch diplomas when section becomes active
+  // Track if we've fetched for current section to prevent multiple fetches
+  const fetchedSectionRef = React.useRef(null);
+  
+  // Fetch diplomas when section becomes active (only once per section activation)
   useEffect(() => {
-    if (activeSection === 'diplomas' && allDiplomas.length === 0 && !diplomasLoading) {
-      fetchAllDiplomas();
+    // Reset when switching away from diplomas section
+    if (activeSection !== 'diplomas') {
+      fetchedSectionRef.current = null;
+      return;
     }
-  }, [activeSection, allDiplomas.length, diplomasLoading, fetchAllDiplomas]);
+
+    // Only fetch once when entering diplomas section, and only if not already loading/fetching
+    if (activeSection === 'diplomas' && 
+        fetchedSectionRef.current !== 'diplomas' &&
+        !diplomasLoading && 
+        !isFetchingRef.current) {
+      // Check if we have data - if not, fetch
+      if (allDiplomas.length === 0) {
+        fetchedSectionRef.current = 'diplomas';
+        fetchAllDiplomas();
+      } else {
+        // Mark as fetched even if we already have data
+        fetchedSectionRef.current = 'diplomas';
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeSection]); // Only depend on activeSection to prevent infinite loops
 
   // Debounce search input
   useEffect(() => {
@@ -669,7 +713,11 @@ const AdminPanel = ({
                 <p>{diplomasError}</p>
                 <button 
                   className="btn btn-secondary" 
-                  onClick={fetchAllDiplomas}
+                  onClick={() => {
+                    fetchedSectionRef.current = null;
+                    fetchAllDiplomas();
+                  }}
+                  disabled={diplomasLoading || isFetchingRef.current}
                 >
                   Retry
                 </button>
@@ -717,8 +765,12 @@ const AdminPanel = ({
                     </button>
                     <button
                       className="btn btn-secondary"
-                      onClick={fetchAllDiplomas}
+                      onClick={() => {
+                        fetchedSectionRef.current = null;
+                        fetchAllDiplomas();
+                      }}
                       title="Refresh data"
+                      disabled={diplomasLoading || isFetchingRef.current}
                     >
                       Refresh
                     </button>

@@ -40,8 +40,15 @@ export default defineConfig({
     },
   },
   verify: {
+    // Etherscan is the only target we care about, so disable auto-submission to other explorers
+    blockscout: {
+      enabled: false,
+    },
     etherscan: {
       apiKey: process.env.ETHERSCAN_API_KEY || "",
+    },
+    sourcify: {
+      enabled: false,
     },
   },
 });

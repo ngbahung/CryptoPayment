@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import Web3 from 'web3';
-import { formatTokenAmount, createDiplomaMetadata } from '../utils/contractHelpers';
-import { uploadFileToIPFS, uploadMetadataToIPFS } from '../services/ipfsService';
-import { getEtherscanUrl } from '../utils/constants';
+import { formatTokenAmount, createDiplomaMetadata, parseTokenAmount, compareWeiAmounts } from '../utils/contractHelpers';
+import { uploadFileToIPFS, uploadMetadataToIPFS, checkBackendHealth } from '../services/ipfsService';
+import { getEtherscanUrl, BACKEND_API_URL } from '../utils/constants';
 
 const IssueDiploma = ({ 
   account,
@@ -31,6 +31,24 @@ const IssueDiploma = ({
   const [issuancePrice, setIssuancePrice] = useState('0');
   const [balance, setBalance] = useState('0');
   const [allowance, setAllowance] = useState('0');
+  const [backendAvailable, setBackendAvailable] = useState(null); // null = unknown, true/false = checked
+
+  // Check backend availability on mount and periodically
+  useEffect(() => {
+    const checkBackend = async () => {
+      try {
+        const available = await checkBackendHealth();
+        setBackendAvailable(available);
+      } catch (err) {
+        setBackendAvailable(false);
+      }
+    };
+
+    checkBackend();
+    // Check every 30 seconds
+    const interval = setInterval(checkBackend, 30000);
+    return () => clearInterval(interval);
+  }, []);
 
   // Fetch price (recipient balance and allowance will be checked when address is entered)
   useEffect(() => {
@@ -119,21 +137,6 @@ const IssueDiploma = ({
       return;
     }
 
-    // Check recipient balance and allowance (student must have tokens and approve)
-    const priceFloat = parseFloat(issuancePrice);
-    const balanceFloat = parseFloat(balance);
-    const allowanceFloat = parseFloat(allowance);
-
-    if (balanceFloat < priceFloat) {
-      setError(`Recipient (student) has insufficient EDU balance. They need ${priceFloat} EDU but have ${balanceFloat.toFixed(2)} EDU. Please distribute tokens to the student first.`);
-      return;
-    }
-
-    if (allowanceFloat < priceFloat) {
-      setError(`Recipient (student) has not approved enough tokens. They need to approve at least ${priceFloat} EDU tokens to the DiplomaManager contract before you can issue a diploma.`);
-      return;
-    }
-
     setLoading(true);
     setError('');
     setSuccess('');
@@ -141,6 +144,36 @@ const IssueDiploma = ({
     setTokenId('');
 
     try {
+      // Re-check recipient balance and allowance directly from blockchain BEFORE transaction
+      setCurrentStep('Verifying recipient balance and approval...');
+      
+      const DiplomaManagerArtifact = require('../contracts/DiplomaManager.json');
+      const issuancePriceWei = await getIssuancePrice();
+      
+      // Get fresh balance and allowance from blockchain
+      const recipientBalanceWei = await getEDUBalance(formData.recipientAddress);
+      const recipientAllowanceWei = await getAllowance(formData.recipientAddress, DiplomaManagerArtifact.address);
+      
+      // Compare in wei (exact comparison using string comparison)
+      if (compareWeiAmounts(recipientBalanceWei, issuancePriceWei) < 0) {
+        const balanceFloat = parseFloat(formatTokenAmount(recipientBalanceWei));
+        const priceFloat = parseFloat(formatTokenAmount(issuancePriceWei));
+        throw new Error(`Recipient (student) has insufficient EDU balance. They need ${priceFloat} EDU but have ${balanceFloat.toFixed(2)} EDU. Please distribute tokens to the student first.`);
+      }
+      
+      if (compareWeiAmounts(recipientAllowanceWei, issuancePriceWei) < 0) {
+        const allowanceFloat = parseFloat(formatTokenAmount(recipientAllowanceWei));
+        const priceFloat = parseFloat(formatTokenAmount(issuancePriceWei));
+        throw new Error(`Recipient (student) has not approved enough tokens. They need to approve at least ${priceFloat} EDU tokens to the DiplomaManager contract before you can issue a diploma. Current allowance: ${allowanceFloat.toFixed(2)} EDU.`);
+      }
+      // Check backend health before proceeding (needed for metadata upload)
+      setCurrentStep('Checking backend connection...');
+      const backendAvailable = await checkBackendHealth();
+      if (!backendAvailable) {
+        const backendUrl = BACKEND_API_URL.replace('/api', '');
+        throw new Error(`Cannot connect to backend server at ${backendUrl}. Please ensure:\n\n1. Backend server is running (cd backend && npm start)\n2. Check backend/.env file has PINATA_API_KEY and PINATA_SECRET_KEY\n3. Verify backend is accessible at ${backendUrl}\n\nIf you don't need to upload files, you can still issue diplomas without files (file upload is optional).`);
+      }
+
       // Step 1: Upload diploma file to IPFS (if provided)
       let diplomaIpfsUri = '';
       if (diplomaFile) {
@@ -189,7 +222,31 @@ const IssueDiploma = ({
 
     } catch (err) {
       console.error('Error issuing diploma:', err);
-      setError(err.message || 'Failed to issue diploma');
+      
+      // Simple error message handling
+      let errorMessage = 'Failed to issue diploma';
+      
+      if (err.message) {
+        errorMessage = err.message;
+        // Replace \n with actual line breaks for display
+        if (errorMessage.includes('\\n')) {
+          errorMessage = errorMessage.replace(/\\n/g, '\n');
+        }
+      } else if (err.toString().includes('fetch') || err.toString().includes('Failed to connect')) {
+        const backendUrl = BACKEND_API_URL.replace('/api', '');
+        errorMessage = `Cannot connect to backend server. Please ensure:\n\n1. Backend is running: cd backend && npm start\n2. Backend is accessible at: ${backendUrl}\n3. Check backend/.env has PINATA_API_KEY and PINATA_SECRET_KEY`;
+      } else if (err.toString().includes('reverted') || err.toString().includes('revert')) {
+        errorMessage = 'Transaction failed. Please verify:\n1. Recipient has sufficient EDU tokens\n2. Recipient has approved DiplomaManager contract\n3. All required fields are valid';
+      } else {
+        errorMessage = err.toString() || 'Unknown error occurred';
+      }
+      
+      // Replace \n with actual line breaks for display
+      if (errorMessage.includes('\\n')) {
+        errorMessage = errorMessage.replace(/\\n/g, '\n');
+      }
+      
+      setError(errorMessage);
     } finally {
       setLoading(false);
       setCurrentStep('');
@@ -240,6 +297,33 @@ const IssueDiploma = ({
       <p className="section-description">
         Issue a new diploma NFT with metadata stored on IPFS
       </p>
+
+      {/* Backend status warning */}
+      {backendAvailable === false && (
+        <div className="alert alert-warning" style={{marginBottom: '20px'}}>
+          <h4>⚠️ Backend Server Not Available</h4>
+          <p>
+            Cannot connect to backend server at <code>{BACKEND_API_URL.replace('/api', '')}</code>.
+            You need the backend running to upload files and metadata to IPFS.
+          </p>
+          <div className="backend-instructions" style={{marginTop: '12px', paddingLeft: '20px'}}>
+            <strong>To fix this:</strong>
+            <ol style={{marginTop: '8px', marginBottom: '8px'}}>
+              <li>Open a new terminal and navigate to <code>backend</code> folder</li>
+              <li>Run <code>npm start</code> to start the backend server</li>
+              <li>Ensure <code>backend/.env</code> has PINATA_API_KEY and PINATA_SECRET_KEY</li>
+              <li>Wait for backend to start, then refresh this page</li>
+            </ol>
+            <p style={{marginTop: '8px', marginBottom: 0}}><strong>Note:</strong> You can still issue diplomas without uploading files (file upload is optional).</p>
+          </div>
+        </div>
+      )}
+
+      {backendAvailable === true && (
+        <div className="alert alert-success" style={{padding: '8px 16px', marginBottom: '16px', fontSize: '14px'}}>
+          <span>✅ Backend server connected</span>
+        </div>
+      )}
 
       <div className="price-info-card">
         <div className="info-row">
@@ -402,7 +486,7 @@ const IssueDiploma = ({
 
       {error && (
         <div className="alert alert-error">
-          <p>{error}</p>
+          <p style={{whiteSpace: 'pre-line'}}>{error}</p>
         </div>
       )}
 

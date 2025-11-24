@@ -114,7 +114,29 @@ const useContract = (web3, account) => {
       setLoading(true);
       setError(null);
       
-      const receipt = await diplomaManagerContract.methods.issueDiploma(recipient, metadataURI).send({ from: account });
+      // Estimate gas first
+      let gasEstimate;
+      try {
+        gasEstimate = await diplomaManagerContract.methods.issueDiploma(recipient, metadataURI).estimateGas({ from: account });
+        console.log('Gas estimate successful:', gasEstimate);
+      } catch (estimateError) {
+        console.warn('Gas estimation failed, using default:', estimateError);
+        // Default 1M gas for single diploma (safe default based on typical NFT mint + transfer)
+        gasEstimate = '1000000';
+      }
+
+      // Cap gas limit at 16M to avoid "gas limit too high" error
+      // Use 15M as safe limit (slightly below 16M cap: 16777216)
+      const MAX_GAS_LIMIT = 15000000;
+      const estimatedGasNum = typeof gasEstimate === 'string' ? parseInt(gasEstimate) : Number(gasEstimate);
+      const gasLimit = Math.min(Math.floor(estimatedGasNum * 1.3), MAX_GAS_LIMIT); // Add 30% buffer but cap at 15M
+      
+      console.log(`Estimated gas: ${estimatedGasNum}, Using gas limit: ${gasLimit}`);
+      
+      const receipt = await diplomaManagerContract.methods.issueDiploma(recipient, metadataURI).send({ 
+        from: account,
+        gas: Math.floor(gasLimit).toString()
+      });
       
       // Extract token ID from events
       let tokenId = null;
@@ -125,7 +147,12 @@ const useContract = (web3, account) => {
       return { receipt, tokenId };
     } catch (err) {
       console.error('Error issuing diploma:', err);
-      setError(err.message);
+      
+      // Extract detailed error message - import at top level
+      const detailedError = err.message || err.toString() || 'Transaction failed';
+      setError(detailedError);
+      
+      // Throw error with original message - component will handle extraction
       throw err;
     } finally {
       setLoading(false);
@@ -145,7 +172,35 @@ const useContract = (web3, account) => {
       setLoading(true);
       setError(null);
       
-      const receipt = await diplomaManagerContract.methods.batchIssueDiploma(recipients, metadataURIs).send({ from: account });
+      // Estimate gas first
+      let gasEstimate;
+      try {
+        gasEstimate = await diplomaManagerContract.methods.batchIssueDiploma(recipients, metadataURIs).estimateGas({ from: account });
+        console.log('Gas estimate successful for batch:', gasEstimate);
+      } catch (estimateError) {
+        console.warn('Gas estimation failed, using calculated default:', estimateError);
+        // Default: ~500k per diploma for batch (more efficient than single issuances)
+        const estimatedGasNum = 500000 * recipients.length + 200000; // Base + per diploma
+        gasEstimate = estimatedGasNum.toString();
+      }
+
+      // Cap gas limit at 16M to avoid "gas limit too high" error
+      // Use 15M as safe limit (slightly below 16M cap: 16777216)
+      const MAX_GAS_LIMIT = 15000000;
+      const estimatedGasNum = typeof gasEstimate === 'string' ? parseInt(gasEstimate) : Number(gasEstimate);
+      const gasLimit = Math.min(Math.floor(estimatedGasNum * 1.3), MAX_GAS_LIMIT); // Add 30% buffer but cap at 15M
+      
+      console.log(`Estimated gas for batch (${recipients.length} diplomas): ${estimatedGasNum}, Using gas limit: ${gasLimit}`);
+      
+      // Warn if batch size might exceed gas limit
+      if (gasLimit >= MAX_GAS_LIMIT * 0.9) {
+        console.warn(`Batch size (${recipients.length}) is large, gas limit is near maximum. Consider smaller batches.`);
+      }
+      
+      const receipt = await diplomaManagerContract.methods.batchIssueDiploma(recipients, metadataURIs).send({ 
+        from: account,
+        gas: Math.floor(gasLimit).toString()
+      });
       
       // Extract token IDs from events
       const tokenIds = [];
@@ -165,7 +220,18 @@ const useContract = (web3, account) => {
       return { receipt, tokenIds };
     } catch (err) {
       console.error('Error batch issuing diplomas:', err);
-      setError(err.message);
+      
+      // Extract detailed error message
+      let detailedError = err.message || err.toString() || 'Batch transaction failed';
+      
+      // Add batch-specific context
+      if (detailedError.includes('payment transfer failed') || detailedError.includes('Insufficient')) {
+        detailedError += `\n\nNote: Check that ALL recipients have sufficient EDU tokens and have approved the contract.`;
+      }
+      
+      setError(detailedError);
+      
+      // Throw error - component will handle extraction
       throw err;
     } finally {
       setLoading(false);
