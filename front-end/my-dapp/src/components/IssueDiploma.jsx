@@ -32,7 +32,7 @@ const IssueDiploma = ({
   const [balance, setBalance] = useState('0');
   const [allowance, setAllowance] = useState('0');
 
-  // Fetch price, balance, and allowance
+  // Fetch price (recipient balance and allowance will be checked when address is entered)
   useEffect(() => {
     const fetchData = async () => {
       if (!account || !isCorrectNetwork) return;
@@ -40,21 +40,48 @@ const IssueDiploma = ({
       try {
         const price = await getIssuancePrice();
         setIssuancePrice(formatTokenAmount(price));
-
-        const bal = await getEDUBalance(account);
-        setBalance(formatTokenAmount(bal));
-
-        // Import DiplomaManager address
-        const DiplomaManagerArtifact = require('../contracts/DiplomaManager.json');
-        const allow = await getAllowance(account, DiplomaManagerArtifact.address);
-        setAllowance(formatTokenAmount(allow));
       } catch (err) {
         console.error('Error fetching data:', err);
       }
     };
 
     fetchData();
-  }, [account, getIssuancePrice, getEDUBalance, getAllowance, isCorrectNetwork]);
+  }, [account, getIssuancePrice, isCorrectNetwork]);
+
+  // Fetch recipient balance and allowance when address is entered
+  useEffect(() => {
+    const fetchRecipientData = async () => {
+      if (!formData.recipientAddress || !isCorrectNetwork || !getEDUBalance || !getAllowance) {
+        setBalance('0');
+        setAllowance('0');
+        return;
+      }
+
+      const web3 = new Web3();
+      if (!web3.utils.isAddress(formData.recipientAddress)) {
+        setBalance('0');
+        setAllowance('0');
+        return;
+      }
+
+      try {
+        const bal = await getEDUBalance(formData.recipientAddress);
+        setBalance(formatTokenAmount(bal));
+
+        const DiplomaManagerArtifact = require('../contracts/DiplomaManager.json');
+        const allow = await getAllowance(formData.recipientAddress, DiplomaManagerArtifact.address);
+        setAllowance(formatTokenAmount(allow));
+      } catch (err) {
+        console.error('Error fetching recipient data:', err);
+        setBalance('0');
+        setAllowance('0');
+      }
+    };
+
+    // Debounce to avoid too many calls
+    const timer = setTimeout(fetchRecipientData, 500);
+    return () => clearTimeout(timer);
+  }, [formData.recipientAddress, getEDUBalance, getAllowance, isCorrectNetwork]);
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
@@ -92,18 +119,18 @@ const IssueDiploma = ({
       return;
     }
 
-    // Check balance and allowance
+    // Check recipient balance and allowance (student must have tokens and approve)
     const priceFloat = parseFloat(issuancePrice);
     const balanceFloat = parseFloat(balance);
     const allowanceFloat = parseFloat(allowance);
 
     if (balanceFloat < priceFloat) {
-      setError(`Insufficient EDU balance. You need ${priceFloat} EDU but have ${balanceFloat.toFixed(2)} EDU`);
+      setError(`Recipient (student) has insufficient EDU balance. They need ${priceFloat} EDU but have ${balanceFloat.toFixed(2)} EDU. Please distribute tokens to the student first.`);
       return;
     }
 
     if (allowanceFloat < priceFloat) {
-      setError(`Insufficient allowance. Please approve at least ${priceFloat} EDU tokens first.`);
+      setError(`Recipient (student) has not approved enough tokens. They need to approve at least ${priceFloat} EDU tokens to the DiplomaManager contract before you can issue a diploma.`);
       return;
     }
 
@@ -219,18 +246,37 @@ const IssueDiploma = ({
           <span className="label">Issuance Price:</span>
           <span className="value">{parseFloat(issuancePrice).toFixed(2)} EDU</span>
         </div>
-        <div className="info-row">
-          <span className="label">Your Balance:</span>
-          <span className={`value ${parseFloat(balance) >= parseFloat(issuancePrice) ? 'sufficient' : 'insufficient'}`}>
-            {parseFloat(balance).toFixed(2)} EDU
-          </span>
-        </div>
-        <div className="info-row">
-          <span className="label">Your Allowance:</span>
-          <span className={`value ${parseFloat(allowance) >= parseFloat(issuancePrice) ? 'sufficient' : 'insufficient'}`}>
-            {parseFloat(allowance).toFixed(2)} EDU
-          </span>
-        </div>
+        {formData.recipientAddress && (
+          <>
+            <div className="info-row">
+              <span className="label">Recipient Balance:</span>
+              <span className={`value ${parseFloat(balance) >= parseFloat(issuancePrice) ? 'sufficient' : 'insufficient'}`}>
+                {parseFloat(balance).toFixed(2)} EDU
+              </span>
+            </div>
+            <div className="info-row">
+              <span className="label">Recipient Allowance:</span>
+              <span className={`value ${parseFloat(allowance) >= parseFloat(issuancePrice) ? 'sufficient' : 'insufficient'}`}>
+                {parseFloat(allowance).toFixed(2)} EDU
+              </span>
+            </div>
+            {(parseFloat(balance) < parseFloat(issuancePrice) || parseFloat(allowance) < parseFloat(issuancePrice)) && (
+              <div className="info-warning">
+                <p><strong>⚠️ Important:</strong> The recipient (student) must:</p>
+                <ul>
+                  <li>Have sufficient EDU tokens ({parseFloat(issuancePrice).toFixed(2)} EDU required)</li>
+                  <li>Approve the DiplomaManager contract to spend tokens</li>
+                </ul>
+                <p>The student can approve tokens using the "Approve Tokens" tab.</p>
+              </div>
+            )}
+          </>
+        )}
+        {!formData.recipientAddress && (
+          <div className="info-hint">
+            <p>Enter a recipient address above to check their balance and allowance.</p>
+          </div>
+        )}
       </div>
 
       <form onSubmit={handleSubmit} className="diploma-form">

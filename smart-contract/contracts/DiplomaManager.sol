@@ -59,9 +59,10 @@ contract DiplomaManager is ERC721, ERC721URIStorage, ERC721Enumerable, AccessCon
 
     /**
      * @dev Issue a new diploma NFT
-     * @param recipient Address to receive the diploma NFT
+     * @param recipient Address to receive the diploma NFT (must have approved tokens)
      * @param metadataURI IPFS URI containing diploma metadata
      * @return tokenId The ID of the newly minted diploma
+     * @notice Payment is deducted from the recipient's wallet, not the issuer's
      */
     function issueDiploma(address recipient, string memory metadataURI) 
         external 
@@ -72,10 +73,11 @@ contract DiplomaManager is ERC721, ERC721URIStorage, ERC721Enumerable, AccessCon
         require(bytes(metadataURI).length > 0, "DiplomaManager: empty metadata URI");
         require(address(paymentToken) != address(0), "DiplomaManager: payment token not set");
 
-        // Transfer payment from issuer to contract
+        // Transfer payment from recipient (student) to contract
+        // The recipient must have approved this contract to spend tokens
         require(
-            paymentToken.transferFrom(msg.sender, address(this), issuancePrice),
-            "DiplomaManager: payment transfer failed"
+            paymentToken.transferFrom(recipient, address(this), issuancePrice),
+            "DiplomaManager: payment transfer failed - check recipient balance and approval"
         );
 
         // Mint the NFT
@@ -97,9 +99,10 @@ contract DiplomaManager is ERC721, ERC721URIStorage, ERC721Enumerable, AccessCon
 
     /**
      * @dev Issue multiple diplomas in a single batch transaction
-     * @param recipients Array of addresses to receive the diploma NFTs
+     * @param recipients Array of addresses to receive the diploma NFTs (each must have approved tokens)
      * @param metadataURIs Array of IPFS URIs containing diploma metadata
      * @return tokenIds Array of newly minted diploma token IDs
+     * @notice Payment is deducted from each recipient's wallet, not the issuer's
      */
     function batchIssueDiploma(address[] memory recipients, string[] memory metadataURIs) 
         external 
@@ -110,19 +113,18 @@ contract DiplomaManager is ERC721, ERC721URIStorage, ERC721Enumerable, AccessCon
         require(recipients.length == metadataURIs.length, "DiplomaManager: array length mismatch");
         require(address(paymentToken) != address(0), "DiplomaManager: payment token not set");
 
-        uint256 totalPayment = issuancePrice * recipients.length;
-        
-        // Transfer total payment from issuer to contract
-        require(
-            paymentToken.transferFrom(msg.sender, address(this), totalPayment),
-            "DiplomaManager: batch payment transfer failed"
-        );
-
         uint256[] memory tokenIds = new uint256[](recipients.length);
         
         for (uint256 i = 0; i < recipients.length; i++) {
             require(recipients[i] != address(0), "DiplomaManager: invalid recipient");
             require(bytes(metadataURIs[i]).length > 0, "DiplomaManager: empty metadata URI");
+            
+            // Transfer payment from each recipient (student) to contract
+            // Each recipient must have approved this contract to spend tokens
+            require(
+                paymentToken.transferFrom(recipients[i], address(this), issuancePrice),
+                "DiplomaManager: batch payment transfer failed - check recipient balance and approval"
+            );
             
             uint256 tokenId = _nextTokenId++;
             _safeMint(recipients[i], tokenId);

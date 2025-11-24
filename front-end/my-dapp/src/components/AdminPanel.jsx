@@ -20,9 +20,11 @@ const AdminPanel = ({
   removeIssuer,
   revokeDiploma,
   getAllDiplomas,
+  transferEDUTokens,
+  getEDUBalance,
   isCorrectNetwork
 }) => {
-  const [activeSection, setActiveSection] = useState('pricing');
+  const [activeSection, setActiveSection] = useState('distribute');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -34,6 +36,11 @@ const AdminPanel = ({
 
   // Issuer management state
   const [issuerAddress, setIssuerAddress] = useState('');
+
+  // Token distribution state
+  const [studentWalletAddress, setStudentWalletAddress] = useState('');
+  const [tokenAmount, setTokenAmount] = useState('');
+  const [adminBalance, setAdminBalance] = useState('0');
 
   // Revoke diploma state
   const [revokeTokenId, setRevokeTokenId] = useState('');
@@ -64,6 +71,25 @@ const AdminPanel = ({
 
     fetchPrice();
   }, [getIssuancePrice, isCorrectNetwork]);
+
+  // Fetch admin balance
+  useEffect(() => {
+    const fetchBalance = async () => {
+      if (!account || !isCorrectNetwork || !getEDUBalance) return;
+      
+      try {
+        const balance = await getEDUBalance(account);
+        setAdminBalance(formatTokenAmount(balance));
+      } catch (err) {
+        console.error('Error fetching admin balance:', err);
+      }
+    };
+
+    fetchBalance();
+    // Refresh balance every 10 seconds
+    const interval = setInterval(fetchBalance, 10000);
+    return () => clearInterval(interval);
+  }, [account, getEDUBalance, isCorrectNetwork]);
 
   const resetMessages = () => {
     setError('');
@@ -148,6 +174,53 @@ const AdminPanel = ({
     } catch (err) {
       console.error('Error removing issuer:', err);
       setError(err.message || 'Failed to remove issuer');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleTransferTokens = async (e) => {
+    e.preventDefault();
+    resetMessages();
+
+    const web3 = new Web3();
+    if (!web3.utils.isAddress(studentWalletAddress)) {
+      setError('Invalid wallet address format');
+      return;
+    }
+
+    if (!tokenAmount || parseFloat(tokenAmount) <= 0) {
+      setError('Please enter a valid token amount');
+      return;
+    }
+
+    const amountFloat = parseFloat(tokenAmount);
+    const balanceFloat = parseFloat(adminBalance);
+
+    if (balanceFloat < amountFloat) {
+      setError(`Insufficient balance. You have ${balanceFloat.toFixed(2)} EDU but trying to transfer ${amountFloat} EDU`);
+      return;
+    }
+
+    setLoading(true);
+
+    try {
+      const amountInWei = parseTokenAmount(tokenAmount);
+      const receipt = await transferEDUTokens(studentWalletAddress, amountInWei);
+      
+      setTxHash(receipt.transactionHash);
+      setSuccess(`Successfully transferred ${tokenAmount} EDU tokens to ${studentWalletAddress.slice(0, 6)}...${studentWalletAddress.slice(-4)}`);
+      setStudentWalletAddress('');
+      setTokenAmount('');
+      
+      // Refresh admin balance
+      if (getEDUBalance) {
+        const balance = await getEDUBalance(account);
+        setAdminBalance(formatTokenAmount(balance));
+      }
+    } catch (err) {
+      console.error('Error transferring tokens:', err);
+      setError(err.message || 'Failed to transfer tokens');
     } finally {
       setLoading(false);
     }
@@ -324,6 +397,12 @@ const AdminPanel = ({
 
       <div className="admin-nav">
         <button
+          className={`admin-nav-btn ${activeSection === 'distribute' ? 'active' : ''}`}
+          onClick={() => setActiveSection('distribute')}
+        >
+          Distribute Tokens
+        </button>
+        <button
           className={`admin-nav-btn ${activeSection === 'pricing' ? 'active' : ''}`}
           onClick={() => setActiveSection('pricing')}
         >
@@ -350,6 +429,72 @@ const AdminPanel = ({
       </div>
 
       <div className="admin-content">
+        {/* Token Distribution Section */}
+        {activeSection === 'distribute' && (
+          <div className="admin-section">
+            <h3>Distribute EDU Tokens to Students</h3>
+            <p className="section-info">
+              Transfer EDU tokens from your admin wallet to student wallets. Students need EDU tokens to pay for diploma issuance.
+            </p>
+
+            <div className="current-balance-card">
+              <span className="label">Your EDU Balance:</span>
+              <span className="value">{parseFloat(adminBalance).toFixed(2)} EDU</span>
+            </div>
+
+            <form onSubmit={handleTransferTokens} className="admin-form">
+              <div className="form-group">
+                <label htmlFor="studentWalletAddress">Student Wallet Address *</label>
+                <input
+                  type="text"
+                  id="studentWalletAddress"
+                  value={studentWalletAddress}
+                  onChange={(e) => setStudentWalletAddress(e.target.value)}
+                  placeholder="0x..."
+                  disabled={loading}
+                  required
+                />
+                <small className="form-hint">
+                  Enter the MetaMask wallet address of the student
+                </small>
+              </div>
+
+              <div className="form-group">
+                <label htmlFor="tokenAmount">Token Amount (EDU) *</label>
+                <input
+                  type="number"
+                  id="tokenAmount"
+                  value={tokenAmount}
+                  onChange={(e) => setTokenAmount(e.target.value)}
+                  placeholder="Enter amount to transfer"
+                  step="0.01"
+                  min="0"
+                  disabled={loading}
+                  required
+                />
+                <small className="form-hint">
+                  Recommended: Transfer enough tokens to cover diploma issuance fees (usually 100+ EDU)
+                </small>
+              </div>
+
+              <button 
+                type="submit" 
+                className="btn btn-primary"
+                disabled={loading || !studentWalletAddress || !tokenAmount}
+              >
+                {loading ? (
+                  <>
+                    <span className="spinner"></span>
+                    Transferring...
+                  </>
+                ) : (
+                  'Transfer EDU Tokens'
+                )}
+              </button>
+            </form>
+          </div>
+        )}
+
         {/* Pricing Section */}
         {activeSection === 'pricing' && (
           <div className="admin-section">

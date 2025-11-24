@@ -83,6 +83,27 @@ const useContract = (web3, account) => {
     }
   }, [eduTokenContract]);
 
+  const transferEDUTokens = useCallback(async (to, amount) => {
+    if (!eduTokenContract || !account) {
+      throw new Error('EDU Token contract not initialized or no account');
+    }
+
+    try {
+      setLoading(true);
+      setError(null);
+      
+      const receipt = await eduTokenContract.methods.transfer(to, amount).send({ from: account });
+      
+      return receipt;
+    } catch (err) {
+      console.error('Error transferring EDU tokens:', err);
+      setError(err.message);
+      throw err;
+    } finally {
+      setLoading(false);
+    }
+  }, [eduTokenContract, account]);
+
   // DiplomaManager functions
   const issueDiploma = useCallback(async (recipient, metadataURI) => {
     if (!diplomaManagerContract || !account) {
@@ -413,6 +434,7 @@ const useContract = (web3, account) => {
     getEDUBalance,
     approveEDU,
     getAllowance,
+    transferEDUTokens,
     // DiplomaManager functions
     issueDiploma,
     batchIssueDiploma,

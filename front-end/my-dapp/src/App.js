@@ -44,6 +44,7 @@ function App() {
     getEDUBalance,
     approveEDU,
     getAllowance,
+    transferEDUTokens,
     issueDiploma,
     batchIssueDiploma,
     verifyDiploma,
@@ -239,6 +240,8 @@ function App() {
                         removeIssuer={removeIssuer}
                         revokeDiploma={revokeDiploma}
                         getAllDiplomas={getAllDiplomas}
+                        transferEDUTokens={transferEDUTokens}
+                        getEDUBalance={getEDUBalance}
                         isCorrectNetwork={isCorrectNetwork}
                       />
                     )}
