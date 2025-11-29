@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { fetchFromIPFS, getIpfsUrl } from '../services/ipfsService';
 import { parseDiplomaMetadata } from '../utils/contractHelpers';
-import { getEtherscanUrl } from '../utils/constants';
+import { getEtherscanTokenUrl } from '../utils/constants';
+import DiplomaManagerArtifact from '../contracts/DiplomaManager.json';
 import DiplomaQRCode from './DiplomaQRCode';
 
 const ViewDiplomas = ({ 
@@ -183,7 +184,7 @@ const ViewDiplomas = ({
 
             <div className="diploma-footer">
               <a 
-                href={getEtherscanUrl(diploma.tokenId, 'token/0x' + diploma.tokenId)}
+                href={getEtherscanTokenUrl(DiplomaManagerArtifact.address, diploma.tokenId)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="btn btn-secondary btn-sm"

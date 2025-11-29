@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import Web3 from 'web3';
 import { formatTokenAmount, parseTokenAmount } from '../utils/contractHelpers';
-import { getEtherscanUrl } from '../utils/constants';
+import { getEtherscanUrl, getEtherscanTokenUrl } from '../utils/constants';
 import { getIpfsUrl } from '../services/ipfsService';
 import { exportDiplomasToCSV, getExportSummary } from '../utils/csvExport';
+import DiplomaManagerArtifact from '../contracts/DiplomaManager.json';
 import { 
   applyAllFilters, 
   extractUniqueValues, 
@@ -1019,7 +1020,7 @@ const AdminPanel = ({
 
                           <div className="diploma-footer">
                             <a 
-                              href={getEtherscanUrl(diploma.tokenId, `token/${diploma.tokenId}`)}
+                              href={getEtherscanTokenUrl(DiplomaManagerArtifact.address, diploma.tokenId)}
                               target="_blank"
                               rel="noopener noreferrer"
                               className="btn btn-secondary btn-sm"

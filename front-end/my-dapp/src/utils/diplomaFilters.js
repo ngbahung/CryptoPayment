@@ -151,13 +151,25 @@ export const sortDiplomas = (diplomas, sortBy = 'date', direction = 'desc') => {
   const sorted = [...diplomas];
   const directionMultiplier = direction === 'asc' ? 1 : -1;
   
+  // Helper function to convert BigInt or other types to Number safely
+  const toNumber = (value) => {
+    if (value === null || value === undefined) return 0;
+    if (typeof value === 'bigint') return Number(value);
+    if (typeof value === 'string') {
+      const parsed = parseInt(value, 10);
+      return isNaN(parsed) ? 0 : parsed;
+    }
+    return Number(value) || 0;
+  };
+  
   sorted.sort((a, b) => {
     let aValue, bValue;
     
     switch (sortBy) {
       case 'date':
-        aValue = a.issueDate || 0;
-        bValue = b.issueDate || 0;
+        // Convert BigInt to Number for comparison
+        aValue = toNumber(a.issueDate);
+        bValue = toNumber(b.issueDate);
         return (aValue - bValue) * directionMultiplier;
       
       case 'name':
@@ -176,8 +188,9 @@ export const sortDiplomas = (diplomas, sortBy = 'date', direction = 'desc') => {
         return aValue.localeCompare(bValue) * directionMultiplier;
       
       case 'tokenId':
-        aValue = parseInt(a.tokenId || 0, 10);
-        bValue = parseInt(b.tokenId || 0, 10);
+        // Convert BigInt or string to Number for comparison
+        aValue = toNumber(a.tokenId);
+        bValue = toNumber(b.tokenId);
         return (aValue - bValue) * directionMultiplier;
       
       default:

@@ -30,6 +30,15 @@ export const getEtherscanUrl = (address, type = 'address') => {
   return `https://sepolia.etherscan.io/${type}/${address}`;
 };
 
+// Get Etherscan URL for NFT token
+export const getEtherscanTokenUrl = (contractAddress, tokenId) => {
+  if (!contractAddress || !tokenId) {
+    return '#';
+  }
+  // Format: https://sepolia.etherscan.io/token/{contractAddress}?a={tokenId}
+  return `https://sepolia.etherscan.io/token/${contractAddress}?a=${tokenId}`;
+};
+
 export const getIpfsUrl = (cid) => {
   if (cid.startsWith('ipfs://')) {
     return cid.replace('ipfs://', IPFS_GATEWAY);
