@@ -4,6 +4,11 @@ import { formatTokenAmount, parseTokenAmount } from '../utils/contractHelpers';
 import { getEtherscanUrl, getEtherscanTokenUrl } from '../utils/constants';
 import { getIpfsUrl } from '../services/ipfsService';
 import { exportDiplomasToCSV, getExportSummary } from '../utils/csvExport';
+import { 
+  parseTokenDistributionCSV,
+  downloadTokenDistributionCSVTemplate,
+  validateTokenDistributionBatch 
+} from '../utils/csvParser';
 import DiplomaManagerArtifact from '../contracts/DiplomaManager.json';
 import { 
   applyAllFilters, 
@@ -42,6 +47,18 @@ const AdminPanel = ({
   const [studentWalletAddress, setStudentWalletAddress] = useState('');
   const [tokenAmount, setTokenAmount] = useState('');
   const [adminBalance, setAdminBalance] = useState('0');
+  
+  // Batch token distribution state
+  const [csvData, setCsvData] = useState([]);
+  const [csvErrors, setCsvErrors] = useState([]);
+  const [csvFile, setCsvFile] = useState(null);
+  const [defaultTokenAmount, setDefaultTokenAmount] = useState('');
+  const [batchProgress, setBatchProgress] = useState(0);
+  const [currentBatchIndex, setCurrentBatchIndex] = useState(0);
+  const [batchStatus, setBatchStatus] = useState(''); // 'idle', 'processing', 'completed'
+  const [batchResults, setBatchResults] = useState({ success: [], failed: [] });
+  const [showBatchResults, setShowBatchResults] = useState(false);
+  const [distributeTab, setDistributeTab] = useState('single'); // 'single' or 'batch'
 
   // Revoke diploma state
   const [revokeTokenId, setRevokeTokenId] = useState('');
@@ -222,6 +239,167 @@ const AdminPanel = ({
     } catch (err) {
       console.error('Error transferring tokens:', err);
       setError(err.message || 'Failed to transfer tokens');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleCSVUpload = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    try {
+      setLoading(true);
+      resetMessages();
+      setCsvErrors([]);
+      setCsvData([]);
+      setBatchResults({ success: [], failed: [] });
+      setShowBatchResults(false);
+
+      const { data, errors } = await parseTokenDistributionCSV(file);
+      
+      if (errors.length > 0) {
+        setCsvErrors(errors);
+        setError(`Found ${errors.length} error(s) in CSV file. Please fix them and try again.`);
+        setCsvData([]);
+      } else {
+        setCsvData(data);
+        setCsvFile(file);
+        setSuccess(`Successfully loaded ${data.length} student(s) from CSV`);
+        setTimeout(() => setSuccess(''), 3000);
+      }
+    } catch (err) {
+      console.error('Error parsing CSV:', err);
+      setError('Failed to parse CSV file: ' + err.message);
+      setCsvData([]);
+    } finally {
+      setLoading(false);
+      // Reset file input
+      e.target.value = '';
+    }
+  };
+
+  const handleClearCSV = () => {
+    setCsvData([]);
+    setCsvErrors([]);
+    setCsvFile(null);
+    setDefaultTokenAmount('');
+    setBatchProgress(0);
+    setBatchStatus('idle');
+    setBatchResults({ success: [], failed: [] });
+    setShowBatchResults(false);
+    resetMessages();
+  };
+
+  const handleBatchTransfer = async () => {
+    resetMessages();
+    setShowBatchResults(false);
+
+    if (csvData.length === 0) {
+      setError('No CSV data loaded. Please upload a CSV file first.');
+      return;
+    }
+
+    // Validate batch data
+    const validation = validateTokenDistributionBatch(csvData, defaultTokenAmount || null);
+    
+    if (!validation.isValid && validation.errors.some(err => !err.startsWith('Warning:'))) {
+      setError(`Validation failed: ${validation.errors.filter(err => !err.startsWith('Warning:')).join('; ')}`);
+      if (validation.errors.some(err => err.startsWith('Warning:'))) {
+        setCsvErrors(validation.errors.filter(err => err.startsWith('Warning:')));
+      }
+      return;
+    }
+
+    const balanceFloat = parseFloat(adminBalance);
+    const totalAmountFloat = parseFloat(validation.totalAmount);
+
+    if (balanceFloat < totalAmountFloat) {
+      setError(`Insufficient balance. You have ${balanceFloat.toFixed(2)} EDU but need ${totalAmountFloat} EDU for this batch`);
+      return;
+    }
+
+    // Confirm before proceeding
+    const confirmMessage = `You are about to transfer ${validation.totalAmount} EDU tokens to ${csvData.length} student(s). Continue?`;
+    if (!window.confirm(confirmMessage)) {
+      return;
+    }
+
+    setBatchStatus('processing');
+    setBatchProgress(0);
+    setCurrentBatchIndex(0);
+    setBatchResults({ success: [], failed: [] });
+    setLoading(true);
+
+    const successResults = [];
+    const failedResults = [];
+    const totalRows = csvData.length;
+
+    try {
+      for (let i = 0; i < csvData.length; i++) {
+        const row = csvData[i];
+        const amountStr = row.tokenAmount || defaultTokenAmount;
+        
+        // Update current index for display
+        setCurrentBatchIndex(i + 1);
+        
+        if (!amountStr || parseFloat(amountStr) <= 0) {
+          failedResults.push({
+            address: row.studentAddress,
+            amount: amountStr || 'N/A',
+            error: 'Invalid token amount',
+            rowNumber: row.rowNumber
+          });
+          setBatchProgress(Math.round(((i + 1) / totalRows) * 100));
+          continue;
+        }
+
+        try {
+          const amountInWei = parseTokenAmount(amountStr);
+          const receipt = await transferEDUTokens(row.studentAddress, amountInWei);
+          
+          successResults.push({
+            address: row.studentAddress,
+            amount: amountStr,
+            txHash: receipt.transactionHash,
+            rowNumber: row.rowNumber
+          });
+
+          // Small delay to avoid overwhelming the network
+          await new Promise(resolve => setTimeout(resolve, 1000));
+        } catch (err) {
+          console.error(`Error transferring to ${row.studentAddress}:`, err);
+          failedResults.push({
+            address: row.studentAddress,
+            amount: amountStr,
+            error: err.message || 'Transfer failed',
+            rowNumber: row.rowNumber
+          });
+        }
+
+        setBatchProgress(Math.round(((i + 1) / totalRows) * 100));
+      }
+
+      setBatchResults({ success: successResults, failed: failedResults });
+      setBatchStatus('completed');
+      setShowBatchResults(true);
+
+      // Show summary
+      if (failedResults.length === 0) {
+        setSuccess(`Successfully transferred tokens to all ${successResults.length} student(s)!`);
+      } else {
+        setSuccess(`Batch transfer completed: ${successResults.length} successful, ${failedResults.length} failed`);
+      }
+
+      // Refresh admin balance
+      if (getEDUBalance) {
+        const balance = await getEDUBalance(account);
+        setAdminBalance(formatTokenAmount(balance));
+      }
+    } catch (err) {
+      console.error('Error in batch transfer:', err);
+      setError('Batch transfer encountered an error: ' + err.message);
+      setBatchStatus('idle');
     } finally {
       setLoading(false);
     }
@@ -487,56 +665,346 @@ const AdminPanel = ({
               <span className="value">{parseFloat(adminBalance).toFixed(2)} EDU</span>
             </div>
 
-            <form onSubmit={handleTransferTokens} className="admin-form">
-              <div className="form-group">
-                <label htmlFor="studentWalletAddress">Student Wallet Address *</label>
-                <input
-                  type="text"
-                  id="studentWalletAddress"
-                  value={studentWalletAddress}
-                  onChange={(e) => setStudentWalletAddress(e.target.value)}
-                  placeholder="0x..."
-                  disabled={loading}
-                  required
-                />
-                <small className="form-hint">
-                  Enter the MetaMask wallet address of the student
-                </small>
-              </div>
-
-              <div className="form-group">
-                <label htmlFor="tokenAmount">Token Amount (EDU) *</label>
-                <input
-                  type="number"
-                  id="tokenAmount"
-                  value={tokenAmount}
-                  onChange={(e) => setTokenAmount(e.target.value)}
-                  placeholder="Enter amount to transfer"
-                  step="0.01"
-                  min="0"
-                  disabled={loading}
-                  required
-                />
-                <small className="form-hint">
-                  Recommended: Transfer enough tokens to cover diploma issuance fees (usually 100+ EDU)
-                </small>
-              </div>
-
-              <button 
-                type="submit" 
-                className="btn btn-primary"
-                disabled={loading || !studentWalletAddress || !tokenAmount}
+            {/* Tab Navigation */}
+            <div className="admin-nav" style={{ marginTop: '1.5rem', marginBottom: '1.5rem' }}>
+              <button
+                className={`admin-nav-btn ${distributeTab === 'single' ? 'active' : ''}`}
+                onClick={() => setDistributeTab('single')}
+                disabled={batchStatus === 'processing'}
               >
-                {loading ? (
-                  <>
-                    <span className="spinner"></span>
-                    Transferring...
-                  </>
-                ) : (
-                  'Transfer EDU Tokens'
-                )}
+                Single Transfer
               </button>
-            </form>
+              <button
+                className={`admin-nav-btn ${distributeTab === 'batch' ? 'active' : ''}`}
+                onClick={() => setDistributeTab('batch')}
+                disabled={batchStatus === 'processing'}
+              >
+                Batch Transfer
+              </button>
+            </div>
+
+            {/* Single Transfer Tab */}
+            {distributeTab === 'single' && (
+              <div>
+                <form onSubmit={handleTransferTokens} className="admin-form">
+                  <div className="form-group">
+                    <label htmlFor="studentWalletAddress">Student Wallet Address *</label>
+                    <input
+                      type="text"
+                      id="studentWalletAddress"
+                      value={studentWalletAddress}
+                      onChange={(e) => setStudentWalletAddress(e.target.value)}
+                      placeholder="0x..."
+                      disabled={loading || batchStatus === 'processing'}
+                      required
+                    />
+                    <small className="form-hint">
+                      Enter the MetaMask wallet address of the student
+                    </small>
+                  </div>
+
+                  <div className="form-group">
+                    <label htmlFor="tokenAmount">Token Amount (EDU) *</label>
+                    <input
+                      type="number"
+                      id="tokenAmount"
+                      value={tokenAmount}
+                      onChange={(e) => setTokenAmount(e.target.value)}
+                      placeholder="Enter amount to transfer"
+                      step="0.01"
+                      min="0"
+                      disabled={loading || batchStatus === 'processing'}
+                      required
+                    />
+                    <small className="form-hint">
+                      Recommended: Transfer enough tokens to cover diploma issuance fees (usually 100+ EDU)
+                    </small>
+                  </div>
+
+                  <button 
+                    type="submit" 
+                    className="btn btn-primary"
+                    disabled={loading || batchStatus === 'processing' || !studentWalletAddress || !tokenAmount}
+                  >
+                    {loading && batchStatus !== 'processing' ? (
+                      <>
+                        <span className="spinner"></span>
+                        Transferring...
+                      </>
+                    ) : (
+                      'Transfer EDU Tokens'
+                    )}
+                  </button>
+                </form>
+              </div>
+            )}
+
+            {/* Batch Transfer Tab */}
+            {distributeTab === 'batch' && (
+              <div>
+                <p className="section-info" style={{ marginBottom: '1rem' }}>
+                  Upload a CSV file to distribute tokens to multiple students at once. CSV format: studentAddress, tokenAmount (optional)
+                </p>
+
+                {/* Default Token Amount - Always visible */}
+                <div className="form-group" style={{ marginBottom: '1rem' }}>
+                  <label htmlFor="defaultTokenAmount">Default Token Amount (EDU) *</label>
+                  <input
+                    type="number"
+                    id="defaultTokenAmount"
+                    value={defaultTokenAmount}
+                    onChange={(e) => setDefaultTokenAmount(e.target.value)}
+                    placeholder="Enter default amount for rows without tokenAmount"
+                    step="0.01"
+                    min="0"
+                    disabled={loading || batchStatus === 'processing'}
+                    required={csvData.length > 0 && csvData.some(row => !row.tokenAmount)}
+                  />
+                  <small className="form-hint">
+                    This amount will be used for rows that don't have tokenAmount specified in CSV
+                    {defaultTokenAmount && ` (Currently: ${defaultTokenAmount} EDU)`}
+                  </small>
+                </div>
+
+                {/* CSV Upload */}
+                <div className="form-group" style={{ marginBottom: '1rem' }}>
+                  <label htmlFor="csvFile">CSV File *</label>
+                  <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+                    <input
+                      type="file"
+                      id="csvFile"
+                      accept=".csv"
+                      onChange={handleCSVUpload}
+                      disabled={loading || batchStatus === 'processing'}
+                      style={{ flex: 1 }}
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={downloadTokenDistributionCSVTemplate}
+                      disabled={loading || batchStatus === 'processing'}
+                    >
+                      Download Template
+                    </button>
+                  </div>
+                  <small className="form-hint">
+                    CSV must contain: studentAddress (required), tokenAmount (optional - will use default amount if not provided)
+                  </small>
+                </div>
+
+              {/* CSV Errors */}
+              {csvErrors.length > 0 && (
+                <div className="alert alert-error" style={{ marginBottom: '1rem' }}>
+                  <strong>CSV Errors:</strong>
+                  <ul style={{ marginTop: '0.5rem', marginBottom: 0, paddingLeft: '1.5rem' }}>
+                    {csvErrors.slice(0, 10).map((error, idx) => (
+                      <li key={idx}>{error}</li>
+                    ))}
+                    {csvErrors.length > 10 && (
+                      <li>... and {csvErrors.length - 10} more error(s)</li>
+                    )}
+                  </ul>
+                </div>
+              )}
+
+              {/* CSV Data Preview */}
+              {csvData.length > 0 && (
+                <div style={{ marginBottom: '1rem' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
+                    <strong>Preview ({csvData.length} student(s)):</strong>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={handleClearCSV}
+                      disabled={loading || batchStatus === 'processing'}
+                    >
+                      Clear
+                    </button>
+                  </div>
+                  <div style={{ 
+                    maxHeight: '200px', 
+                    overflowY: 'auto', 
+                    border: '1px solid #ddd', 
+                    borderRadius: '4px',
+                    padding: '0.5rem'
+                  }}>
+                    <table style={{ width: '100%', fontSize: '0.9em' }}>
+                      <thead>
+                        <tr style={{ borderBottom: '1px solid #ddd' }}>
+                          <th style={{ padding: '0.5rem', textAlign: 'left' }}>Address</th>
+                          <th style={{ padding: '0.5rem', textAlign: 'right' }}>Amount</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {csvData.slice(0, 20).map((row, idx) => (
+                          <tr key={idx} style={{ borderBottom: '1px solid #eee' }}>
+                            <td style={{ padding: '0.5rem' }}>
+                              {row.studentAddress.slice(0, 8)}...{row.studentAddress.slice(-6)}
+                            </td>
+                            <td style={{ padding: '0.5rem', textAlign: 'right' }}>
+                              {row.tokenAmount || defaultTokenAmount || 'N/A'} EDU
+                            </td>
+                          </tr>
+                        ))}
+                        {csvData.length > 20 && (
+                          <tr>
+                            <td colSpan="2" style={{ padding: '0.5rem', textAlign: 'center', fontStyle: 'italic' }}>
+                              ... and {csvData.length - 20} more row(s)
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              {/* Batch Transfer Button */}
+              {csvData.length > 0 && (
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={handleBatchTransfer}
+                  disabled={loading || batchStatus === 'processing' || (csvData.length > 0 && csvData.some(row => !row.tokenAmount) && !defaultTokenAmount)}
+                >
+                  {batchStatus === 'processing' ? (
+                    <>
+                      <span className="spinner"></span>
+                      Processing... ({currentBatchIndex}/{csvData.length})
+                    </>
+                  ) : (
+                    `Batch Transfer to ${csvData.length} Student(s)`
+                  )}
+                </button>
+              )}
+
+              {/* Batch Progress */}
+              {batchStatus === 'processing' && (
+                <div style={{ marginTop: '1rem' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
+                    <strong>Đang thanh toán: {currentBatchIndex}/{csvData.length}</strong>
+                    <span>{batchProgress}%</span>
+                  </div>
+                  <div className="progress-bar" style={{ width: '100%', height: '24px', backgroundColor: '#f0f0f0', borderRadius: '4px', overflow: 'hidden', position: 'relative' }}>
+                    <div 
+                      style={{ 
+                        width: `${batchProgress}%`, 
+                        height: '100%', 
+                        backgroundColor: '#4caf50',
+                        transition: 'width 0.3s ease',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        color: 'white',
+                        fontWeight: 'bold',
+                        fontSize: '0.9em'
+                      }}
+                    >
+                      {batchProgress > 10 && `${batchProgress}%`}
+                    </div>
+                  </div>
+                  <p style={{ marginTop: '0.5rem', textAlign: 'center', color: '#666' }}>
+                    Processing transfers...
+                  </p>
+                </div>
+              )}
+
+              {/* Batch Results */}
+              {showBatchResults && batchStatus === 'completed' && (
+                <div style={{ marginTop: '1rem' }}>
+                  <div className="alert alert-success" style={{ marginBottom: '1rem' }}>
+                    <strong>Batch Transfer Completed!</strong>
+                    <p style={{ marginTop: '0.5rem', marginBottom: 0 }}>
+                      Successful: {batchResults.success.length} | Failed: {batchResults.failed.length}
+                    </p>
+                  </div>
+
+                  {batchResults.failed.length > 0 && (
+                    <div style={{ marginBottom: '1rem' }}>
+                      <strong>Failed Transfers ({batchResults.failed.length}):</strong>
+                      <div style={{ 
+                        maxHeight: '200px', 
+                        overflowY: 'auto', 
+                        border: '1px solid #ddd', 
+                        borderRadius: '4px',
+                        padding: '0.5rem',
+                        marginTop: '0.5rem'
+                      }}>
+                        <table style={{ width: '100%', fontSize: '0.9em' }}>
+                          <thead>
+                            <tr style={{ borderBottom: '1px solid #ddd' }}>
+                              <th style={{ padding: '0.5rem', textAlign: 'left' }}>Address</th>
+                              <th style={{ padding: '0.5rem', textAlign: 'left' }}>Error</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {batchResults.failed.map((result, idx) => (
+                              <tr key={idx} style={{ borderBottom: '1px solid #eee' }}>
+                                <td style={{ padding: '0.5rem' }}>
+                                  {result.address.slice(0, 8)}...{result.address.slice(-6)}
+                                </td>
+                                <td style={{ padding: '0.5rem', color: '#d32f2f' }}>
+                                  {result.error}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  )}
+
+                  {batchResults.success.length > 0 && (
+                    <details style={{ marginTop: '1rem' }}>
+                      <summary style={{ cursor: 'pointer', fontWeight: 'bold' }}>
+                        Successful Transfers ({batchResults.success.length})
+                      </summary>
+                      <div style={{ 
+                        maxHeight: '200px', 
+                        overflowY: 'auto', 
+                        border: '1px solid #ddd', 
+                        borderRadius: '4px',
+                        padding: '0.5rem',
+                        marginTop: '0.5rem'
+                      }}>
+                        <table style={{ width: '100%', fontSize: '0.9em' }}>
+                          <thead>
+                            <tr style={{ borderBottom: '1px solid #ddd' }}>
+                              <th style={{ padding: '0.5rem', textAlign: 'left' }}>Address</th>
+                              <th style={{ padding: '0.5rem', textAlign: 'right' }}>Amount</th>
+                              <th style={{ padding: '0.5rem', textAlign: 'left' }}>Transaction</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {batchResults.success.map((result, idx) => (
+                              <tr key={idx} style={{ borderBottom: '1px solid #eee' }}>
+                                <td style={{ padding: '0.5rem' }}>
+                                  {result.address.slice(0, 8)}...{result.address.slice(-6)}
+                                </td>
+                                <td style={{ padding: '0.5rem', textAlign: 'right' }}>
+                                  {result.amount} EDU
+                                </td>
+                                <td style={{ padding: '0.5rem' }}>
+                                  <a 
+                                    href={getEtherscanUrl(result.txHash, 'tx')}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    style={{ color: '#1976d2', textDecoration: 'none' }}
+                                  >
+                                    View on Etherscan
+                                  </a>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </details>
+                  )}
+                </div>
+              )}
+              </div>
+            )}
           </div>
         )}
 
