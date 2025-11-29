@@ -14,7 +14,8 @@ const ManageIssuedDiplomas = ({
   getIssuedDiplomas,
   revokeDiploma,
   isCorrectNetwork,
-  diplomaManagerContract
+  diplomaManagerContract,
+  web3
 }) => {
   const [diplomas, setDiplomas] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -57,11 +58,30 @@ const ManageIssuedDiplomas = ({
         const txHash = event.transactionHash;
         
         // Get transaction to check who sent it (the issuer)
-        const tx = await diplomaManagerContract._requestManager.provider.eth.getTransaction(txHash);
+        let tx = null;
+        try {
+          if (web3 && web3.eth) {
+            // Use web3 instance if available
+            tx = await web3.eth.getTransaction(txHash);
+          } else if (diplomaManagerContract && diplomaManagerContract._requestManager && diplomaManagerContract._requestManager.provider) {
+            // Fallback to contract's provider
+            tx = await diplomaManagerContract._requestManager.provider.eth.getTransaction(txHash);
+          } else {
+            console.warn('Cannot access web3 provider to get transaction');
+            // If we can't get transaction, we'll include all diplomas (less secure but won't crash)
+            // In production, you might want to filter differently or require web3
+          }
+        } catch (err) {
+          console.error(`Error getting transaction ${txHash}:`, err);
+          // Continue processing even if we can't get transaction
+        }
         
-        if (tx.from.toLowerCase() !== account.toLowerCase()) {
+        // If we got the transaction, filter by issuer
+        if (tx && tx.from.toLowerCase() !== account.toLowerCase()) {
           return null; // Skip diplomas not issued by this account
         }
+        
+        // If we couldn't get transaction, include it (might be issued by this account)
 
         try {
           // Get current diploma info

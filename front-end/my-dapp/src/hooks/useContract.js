@@ -237,14 +237,15 @@ const useContract = (web3, account) => {
         if (Array.isArray(receipt.events.DiplomaIssued)) {
           // Multiple events
           receipt.events.DiplomaIssued.forEach(event => {
-            tokenIds.push(event.returnValues.tokenId);
+            tokenIds.push(event.returnValues.tokenId.toString());
           });
         } else {
           // Single event
-          tokenIds.push(receipt.events.DiplomaIssued.returnValues.tokenId);
+          tokenIds.push(receipt.events.DiplomaIssued.returnValues.tokenId.toString());
         }
       }
 
+      console.log('Extracted token IDs:', tokenIds);
       return { receipt, tokenIds };
     } catch (err) {
       console.error('Error batch issuing diplomas:', err);
@@ -252,15 +253,59 @@ const useContract = (web3, account) => {
       // Extract detailed error message
       let detailedError = err.message || err.toString() || 'Batch transaction failed';
       
-      // Add batch-specific context
-      if (detailedError.includes('payment transfer failed') || detailedError.includes('Insufficient')) {
-        detailedError += `\n\nNote: Check that ALL recipients have sufficient EDU tokens and have approved the contract.`;
+      // Try to extract revert reason from error
+      if (err.receipt && (err.receipt.status === '0x0' || err.receipt.status === 0)) {
+        // Transaction was reverted
+        detailedError = 'Transaction was reverted by the smart contract.';
+        
+        // Try to decode revert reason if available
+        if (err.reason) {
+          detailedError += ` Reason: ${err.reason}`;
+        } else if (err.message) {
+          // Extract error message from common patterns
+          const errorMsg = err.message.toLowerCase();
+          
+          if (errorMsg.includes('duplicate token id') || errorMsg.includes('token already minted')) {
+            detailedError += ' One or more token IDs already exist.';
+          } else if (errorMsg.includes('payment transfer failed') || errorMsg.includes('insufficient')) {
+            detailedError += ' Payment transfer failed - recipient has insufficient balance or allowance.';
+          } else if (errorMsg.includes('invalid recipient')) {
+            detailedError += ' Invalid recipient address.';
+          } else if (errorMsg.includes('empty metadata uri')) {
+            detailedError += ' Empty metadata URI.';
+          } else if (errorMsg.includes('array length mismatch')) {
+            detailedError += ' Array length mismatch.';
+          } else {
+            // Try to extract from error message
+            const match = err.message.match(/revert\s+(.+)/i) || err.message.match(/execution reverted:\s*(.+)/i);
+            if (match && match[1]) {
+              detailedError += ` ${match[1]}`;
+            }
+          }
+        }
+      }
+      
+      // Add specific error context based on common issues
+      if (detailedError.includes('duplicate token ID') || detailedError.includes('token already minted')) {
+        detailedError += '\n\nNote: One or more token IDs already exist. Check your graduationYear, majorCode, and studentId combinations.';
+      } else if (detailedError.includes('payment transfer failed') || detailedError.includes('Insufficient')) {
+        detailedError += '\n\nNote: One or more recipients have insufficient EDU tokens or allowance. Please check:';
+        detailedError += '\n- Each recipient has enough EDU tokens (at least the issuance price)';
+        detailedError += '\n- Each recipient has approved the DiplomaManager contract to spend their tokens';
+      } else if (detailedError.includes('invalid recipient')) {
+        detailedError += '\n\nNote: One or more recipient addresses are invalid (address(0)).';
+      } else if (detailedError.includes('empty metadata URI')) {
+        detailedError += '\n\nNote: One or more metadata URIs are empty.';
+      } else if (detailedError.includes('array length mismatch')) {
+        detailedError += '\n\nNote: The arrays (recipients, metadataURIs, graduationYears, majorCodes, studentIds) must all have the same length.';
       }
       
       setError(detailedError);
       
-      // Throw error - component will handle extraction
-      throw err;
+      // Throw error with enhanced message
+      const enhancedError = new Error(detailedError);
+      enhancedError.originalError = err;
+      throw enhancedError;
     } finally {
       setLoading(false);
     }

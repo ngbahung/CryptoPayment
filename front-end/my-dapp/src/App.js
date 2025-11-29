@@ -248,6 +248,7 @@ function App() {
                         revokeDiploma={revokeDiploma}
                         isCorrectNetwork={isCorrectNetwork}
                         diplomaManagerContract={diplomaManagerContract}
+                        web3={web3}
                       />
                     )}
 

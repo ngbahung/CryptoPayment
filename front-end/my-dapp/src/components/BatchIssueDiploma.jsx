@@ -189,18 +189,82 @@ const BatchIssueDiploma = ({
     }
 
     const totalCount = diplomaData.length;
-    const totalCost = parseFloat(issuancePrice) * totalCount;
-    const balanceFloat = parseFloat(balance);
-    const allowanceFloat = parseFloat(allowance);
+    const price = parseFloat(issuancePrice);
+    const web3 = new Web3();
 
-    // Check balance and allowance
-    if (balanceFloat < totalCost) {
-      setError(`Insufficient EDU balance. You need ${totalCost.toFixed(2)} EDU but have ${balanceFloat.toFixed(2)} EDU`);
+    // Check for duplicate token IDs in the batch
+    const tokenIdMap = new Map();
+    const duplicateTokenIds = [];
+    for (let i = 0; i < diplomaData.length; i++) {
+      const diploma = diplomaData[i];
+      const graduationYear = parseInt(diploma.graduationYear);
+      const majorCode = parseInt(diploma.majorCode);
+      const studentId = parseInt(diploma.studentId);
+      
+      // Generate token ID (same logic as smart contract)
+      const tokenId = (graduationYear * 1000000) + (majorCode * 10000) + studentId;
+      
+      if (tokenIdMap.has(tokenId)) {
+        duplicateTokenIds.push({
+          index: i + 1,
+          tokenId: tokenId,
+          studentName: diploma.studentName,
+          existingIndex: tokenIdMap.get(tokenId) + 1
+        });
+      } else {
+        tokenIdMap.set(tokenId, i);
+      }
+    }
+
+    if (duplicateTokenIds.length > 0) {
+      const duplicateList = duplicateTokenIds.map(d => 
+        `Row ${d.index} (${d.studentName}): Token ID ${d.tokenId} conflicts with Row ${d.existingIndex}`
+      ).join('\n');
+      setError(`Duplicate token IDs found in batch:\n${duplicateList}\n\nPlease ensure each diploma has unique graduationYear, majorCode, and studentId combination.`);
       return;
     }
 
-    if (allowanceFloat < totalCost) {
-      setError(`Insufficient allowance. Please approve at least ${totalCost.toFixed(2)} EDU tokens first.`);
+    // Check balance and allowance for EACH recipient (not issuer)
+    const recipientsWithIssues = [];
+    for (const diploma of diplomaData) {
+      if (!diploma.recipientAddress || !web3.utils.isAddress(diploma.recipientAddress)) {
+        recipientsWithIssues.push({
+          address: diploma.recipientAddress || 'Invalid',
+          issue: 'Invalid address'
+        });
+        continue;
+      }
+
+      const recipientData = recipientsData.get(diploma.recipientAddress.toLowerCase());
+      if (!recipientData) {
+        recipientsWithIssues.push({
+          address: diploma.recipientAddress,
+          issue: 'Balance/allowance data not loaded yet'
+        });
+        continue;
+      }
+
+      const recipientBalance = parseFloat(recipientData.balance);
+      const recipientAllowance = parseFloat(recipientData.allowance);
+
+      if (recipientBalance < price) {
+        recipientsWithIssues.push({
+          address: diploma.recipientAddress,
+          issue: `Insufficient balance: ${recipientBalance.toFixed(2)} EDU (need ${price.toFixed(2)} EDU)`
+        });
+      } else if (recipientAllowance < price) {
+        recipientsWithIssues.push({
+          address: diploma.recipientAddress,
+          issue: `Insufficient allowance: ${recipientAllowance.toFixed(2)} EDU (need ${price.toFixed(2)} EDU)`
+        });
+      }
+    }
+
+    if (recipientsWithIssues.length > 0) {
+      const issuesList = recipientsWithIssues.map(r => 
+        `${r.address.slice(0, 10)}...${r.address.slice(-8)}: ${r.issue}`
+      ).join('\n');
+      setError(`Some recipients have insufficient funds:\n${issuesList}`);
       return;
     }
 
@@ -266,17 +330,22 @@ const BatchIssueDiploma = ({
       
       const result = await batchIssueDiploma(recipients, metadataURIs, graduationYears, majorCodes, studentIds);
       
-      setTxHash(result.receipt.hash);
+      console.log('Batch issue result:', result);
+      console.log('Token IDs received:', result.tokenIds);
+      
+      setTxHash(result.receipt.transactionHash || result.receipt.hash);
       setTokenIds(result.tokenIds || []);
       
       // Map token IDs with diploma details
       const issuedDetails = diplomaData.map((diploma, index) => ({
-        tokenId: result.tokenIds[index],
+        tokenId: result.tokenIds[index] || 'N/A',
         diplomaId: diploma.diplomaId,
         studentName: diploma.studentName,
         courseName: diploma.courseName,
         recipient: diploma.recipientAddress
       }));
+      
+      console.log('Issued diplomas details:', issuedDetails);
       setIssuedDiplomas(issuedDetails);
       
       const successMsg = `Successfully issued ${totalCount} diploma(s)!`;
@@ -295,7 +364,27 @@ const BatchIssueDiploma = ({
 
     } catch (err) {
       console.error('Error in batch issuance:', err);
-      setError(err.message || 'Failed to issue diplomas');
+      
+      // Extract error message
+      let errorMessage = err.message || 'Failed to issue diplomas';
+      
+      // If it's an enhanced error from useContract, use the detailed message
+      if (err.originalError) {
+        errorMessage = err.message; // Already has detailed message
+      } else if (err.receipt && (err.receipt.status === '0x0' || err.receipt.status === 0)) {
+        // Transaction reverted - try to get more details
+        if (err.reason) {
+          errorMessage = `Transaction reverted: ${err.reason}`;
+        } else {
+          errorMessage = 'Transaction was reverted. This usually means:';
+          errorMessage += '\n- One or more recipients have insufficient balance/allowance';
+          errorMessage += '\n- One or more token IDs already exist (duplicate)';
+          errorMessage += '\n- Invalid recipient address or empty metadata URI';
+          errorMessage += '\n\nCheck the console for more details.';
+        }
+      }
+      
+      setError(errorMessage);
     } finally {
       setLoading(false);
       setCurrentStep('');
@@ -688,7 +777,7 @@ const BatchIssueDiploma = ({
                   <tbody>
                     {issuedDiplomas.map((diploma, index) => (
                       <tr key={index}>
-                        <td><strong>#{diploma.tokenId}</strong></td>
+                        <td><strong>#{diploma.tokenId !== 'N/A' ? diploma.tokenId : 'Processing...'}</strong></td>
                         <td>{diploma.diplomaId}</td>
                         <td>{diploma.studentName}</td>
                         <td>{diploma.courseName}</td>
