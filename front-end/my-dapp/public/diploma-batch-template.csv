@@ -1,5 +1,5 @@
-recipientAddress,studentName,courseName,institution,diplomaId,issueDate
-"0x1234567890123456789012345678901234567890","John Doe","Bachelor of Computer Science","University of Technology","CERT-2025-001","2025-06-15"
-"0x0987654321098765432109876543210987654321","Jane Smith","Master of Business Administration","Business School International","CERT-2025-002","2025-06-15"
-"0xABCDEF1234567890ABCDEF1234567890ABCDEF12","Alice Johnson","Bachelor of Engineering","Engineering Institute","CERT-2025-003","2025-06-15"
+recipientAddress,studentName,courseName,institution,diplomaId,issueDate,graduationYear,majorCode,studentId
+"0x1234567890123456789012345678901234567890","John Doe","Bachelor of Computer Science","University of Technology","CERT-2025-001","2025-06-15","2025","14","59"
+"0x0987654321098765432109876543210987654321","Jane Smith","Master of Business Administration","Business School International","CERT-2025-002","2025-06-15","2025","15","60"
+"0xABCDEF1234567890ABCDEF1234567890ABCDEF12","Alice Johnson","Bachelor of Engineering","Engineering Institute","CERT-2025-003","2025-06-15","2025","16","61"
 

@@ -105,7 +105,7 @@ const useContract = (web3, account) => {
   }, [eduTokenContract, account]);
 
   // DiplomaManager functions
-  const issueDiploma = useCallback(async (recipient, metadataURI) => {
+  const issueDiploma = useCallback(async (recipient, metadataURI, graduationYear, majorCode, studentId) => {
     if (!diplomaManagerContract || !account) {
       throw new Error('DiplomaManager contract not initialized or no account');
     }
@@ -117,7 +117,13 @@ const useContract = (web3, account) => {
       // Estimate gas first
       let gasEstimate;
       try {
-        gasEstimate = await diplomaManagerContract.methods.issueDiploma(recipient, metadataURI).estimateGas({ from: account });
+        gasEstimate = await diplomaManagerContract.methods.issueDiploma(
+          recipient, 
+          metadataURI, 
+          graduationYear, 
+          majorCode, 
+          studentId
+        ).estimateGas({ from: account });
         console.log('Gas estimate successful:', gasEstimate);
       } catch (estimateError) {
         console.warn('Gas estimation failed, using default:', estimateError);
@@ -133,7 +139,13 @@ const useContract = (web3, account) => {
       
       console.log(`Estimated gas: ${estimatedGasNum}, Using gas limit: ${gasLimit}`);
       
-      const receipt = await diplomaManagerContract.methods.issueDiploma(recipient, metadataURI).send({ 
+      const receipt = await diplomaManagerContract.methods.issueDiploma(
+        recipient, 
+        metadataURI, 
+        graduationYear, 
+        majorCode, 
+        studentId
+      ).send({ 
         from: account,
         gas: Math.floor(gasLimit).toString()
       });
@@ -159,13 +171,16 @@ const useContract = (web3, account) => {
     }
   }, [diplomaManagerContract, account]);
 
-  const batchIssueDiploma = useCallback(async (recipients, metadataURIs) => {
+  const batchIssueDiploma = useCallback(async (recipients, metadataURIs, graduationYears, majorCodes, studentIds) => {
     if (!diplomaManagerContract || !account) {
       throw new Error('DiplomaManager contract not initialized or no account');
     }
 
-    if (recipients.length !== metadataURIs.length) {
-      throw new Error('Recipients and metadataURIs arrays must have the same length');
+    if (recipients.length !== metadataURIs.length || 
+        recipients.length !== graduationYears.length ||
+        recipients.length !== majorCodes.length ||
+        recipients.length !== studentIds.length) {
+      throw new Error('All arrays must have the same length');
     }
 
     try {
@@ -175,7 +190,13 @@ const useContract = (web3, account) => {
       // Estimate gas first
       let gasEstimate;
       try {
-        gasEstimate = await diplomaManagerContract.methods.batchIssueDiploma(recipients, metadataURIs).estimateGas({ from: account });
+        gasEstimate = await diplomaManagerContract.methods.batchIssueDiploma(
+          recipients, 
+          metadataURIs, 
+          graduationYears, 
+          majorCodes, 
+          studentIds
+        ).estimateGas({ from: account });
         console.log('Gas estimate successful for batch:', gasEstimate);
       } catch (estimateError) {
         console.warn('Gas estimation failed, using calculated default:', estimateError);
@@ -197,7 +218,13 @@ const useContract = (web3, account) => {
         console.warn(`Batch size (${recipients.length}) is large, gas limit is near maximum. Consider smaller batches.`);
       }
       
-      const receipt = await diplomaManagerContract.methods.batchIssueDiploma(recipients, metadataURIs).send({ 
+      const receipt = await diplomaManagerContract.methods.batchIssueDiploma(
+        recipients, 
+        metadataURIs, 
+        graduationYears, 
+        majorCodes, 
+        studentIds
+      ).send({ 
         from: account,
         gas: Math.floor(gasLimit).toString()
       });
@@ -491,6 +518,39 @@ const useContract = (web3, account) => {
     }
   }, [diplomaManagerContract]);
 
+  const checkDiplomaIdExists = useCallback(async (diplomaId) => {
+    if (!diplomaManagerContract || !diplomaId) return false;
+
+    try {
+      // Get all DiplomaIssued events
+      const events = await diplomaManagerContract.getPastEvents('DiplomaIssued', {
+        fromBlock: 0,
+        toBlock: 'latest'
+      });
+
+      // Fetch metadata for each diploma and check diploma ID
+      for (const event of events) {
+        const { metadataURI } = event.returnValues;
+        try {
+          const metadata = await batchFetchMetadata([metadataURI]);
+          if (metadata && metadata[0]) {
+            const parsedMetadata = parseDiplomaMetadata(metadata[0]);
+            if (parsedMetadata && parsedMetadata.diplomaId === diplomaId) {
+              return true; // Diploma ID already exists
+            }
+          }
+        } catch (err) {
+          console.warn('Error checking diploma ID:', err);
+        }
+      }
+
+      return false; // Diploma ID does not exist
+    } catch (err) {
+      console.error('Error checking diploma ID existence:', err);
+      return false;
+    }
+  }, [diplomaManagerContract]);
+
   return {
     eduTokenContract,
     diplomaManagerContract,
@@ -508,6 +568,7 @@ const useContract = (web3, account) => {
     getDiplomasByOwner,
     getAllDiplomas,
     getIssuancePrice,
+    checkDiplomaIdExists,
     // Admin functions
     setIssuancePrice,
     addIssuer,
