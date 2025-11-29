@@ -28,7 +28,8 @@ const AdminPanel = ({
   getAllDiplomas,
   transferEDUTokens,
   getEDUBalance,
-  isCorrectNetwork
+  isCorrectNetwork,
+  getIssuersWithStats
 }) => {
   const [activeSection, setActiveSection] = useState('distribute');
   const [loading, setLoading] = useState(false);
@@ -42,6 +43,8 @@ const AdminPanel = ({
 
   // Issuer management state
   const [issuerAddress, setIssuerAddress] = useState('');
+  const [addingIssuer, setAddingIssuer] = useState(false);
+  const [removingIssuer, setRemovingIssuer] = useState(false);
 
   // Token distribution state
   const [studentWalletAddress, setStudentWalletAddress] = useState('');
@@ -73,6 +76,11 @@ const AdminPanel = ({
   const [searchDebounce, setSearchDebounce] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(25);
+
+  // Issuer list state
+  const [issuers, setIssuers] = useState([]);
+  const [issuersLoading, setIssuersLoading] = useState(false);
+  const [issuersError, setIssuersError] = useState('');
 
   // Fetch current price
   useEffect(() => {
@@ -155,7 +163,7 @@ const AdminPanel = ({
       return;
     }
 
-    setLoading(true);
+    setAddingIssuer(true);
 
     try {
       const receipt = await addIssuer(issuerAddress);
@@ -163,11 +171,14 @@ const AdminPanel = ({
       setTxHash(receipt.transactionHash);
       setSuccess(`Successfully granted ISSUER_ROLE to ${issuerAddress}`);
       setIssuerAddress('');
+      
+      // Refresh issuers list
+      fetchAllIssuers();
     } catch (err) {
       console.error('Error adding issuer:', err);
       setError(err.message || 'Failed to add issuer');
     } finally {
-      setLoading(false);
+      setAddingIssuer(false);
     }
   };
 
@@ -181,7 +192,7 @@ const AdminPanel = ({
       return;
     }
 
-    setLoading(true);
+    setRemovingIssuer(true);
 
     try {
       const receipt = await removeIssuer(issuerAddress);
@@ -189,12 +200,53 @@ const AdminPanel = ({
       setTxHash(receipt.transactionHash);
       setSuccess(`Successfully revoked ISSUER_ROLE from ${issuerAddress}`);
       setIssuerAddress('');
+      
+      // Refresh issuers list
+      fetchAllIssuers();
     } catch (err) {
       console.error('Error removing issuer:', err);
       setError(err.message || 'Failed to remove issuer');
     } finally {
-      setLoading(false);
+      setRemovingIssuer(false);
     }
+  };
+
+  // Handle removing issuer from table
+  const handleRemoveIssuerFromTable = (address) => {
+    resetMessages();
+    
+    // Pre-fill the form with the address
+    setIssuerAddress(address);
+    
+    // Scroll to the form
+    const formElement = document.querySelector('.admin-form');
+    if (formElement) {
+      formElement.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      
+      // Highlight the input field
+      const inputElement = document.getElementById('issuerAddress');
+      if (inputElement) {
+        inputElement.focus();
+        inputElement.style.border = '2px solid #ffc107';
+        setTimeout(() => {
+          inputElement.style.border = '';
+        }, 2000);
+      }
+    }
+    
+    setSuccess(`Address pre-filled. Click "Remove Issuer" to confirm removal.`);
+  };
+
+  // Handle viewing diplomas issued by a specific issuer
+  const handleViewIssuerDiplomas = (issuerAddress) => {
+    resetMessages();
+    
+    // Switch to diplomas section
+    setActiveSection('diplomas');
+    
+    // Note: For now, we'll just switch to the diplomas section
+    // In a future enhancement, we could add issuer filtering to the diplomas section
+    setSuccess(`Switched to Manage Diplomas section. Issuer: ${issuerAddress.slice(0, 10)}...${issuerAddress.slice(-8)}`);
   };
 
   const handleTransferTokens = async (e) => {
@@ -505,6 +557,53 @@ const AdminPanel = ({
         // Mark as fetched even if we already have data
         fetchedSectionRef.current = 'diplomas';
       }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeSection]); // Only depend on activeSection to prevent infinite loops
+
+  // Fetch all issuers with stats
+  const fetchAllIssuers = useCallback(async () => {
+    if (!getIssuersWithStats) return;
+    
+    // Don't prevent refetch if already loading - just return
+    if (issuersLoading) return;
+
+    console.log('Fetching issuers...');
+    setIssuersLoading(true);
+    setIssuersError('');
+
+    try {
+      const issuersData = await getIssuersWithStats();
+      console.log('Fetched issuers:', issuersData);
+      setIssuers(issuersData);
+      
+      if (issuersData.length === 0) {
+        console.log('No issuers found - check if you have issued any diplomas or explicitly added issuers');
+      }
+    } catch (err) {
+      console.error('Error fetching issuers:', err);
+      setIssuersError(err.message || 'Failed to fetch issuers');
+    } finally {
+      setIssuersLoading(false);
+    }
+  }, [getIssuersWithStats, issuersLoading]);
+
+  // Track if we've fetched issuers for this section
+  const fetchedIssuersRef = React.useRef(false);
+
+  // Fetch issuers when section becomes active
+  useEffect(() => {
+    // Reset when switching away from issuers section
+    if (activeSection !== 'issuers') {
+      fetchedIssuersRef.current = false;
+      return;
+    }
+
+    // Fetch when entering issuers section for the first time
+    if (activeSection === 'issuers' && !fetchedIssuersRef.current && !issuersLoading) {
+      console.log('Issuers section activated, fetching data...');
+      fetchedIssuersRef.current = true;
+      fetchAllIssuers();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeSection]); // Only depend on activeSection to prevent infinite loops
@@ -1061,6 +1160,125 @@ const AdminPanel = ({
               Grant or revoke ISSUER_ROLE to authorize institutions to issue diplomas
             </p>
 
+            {/* Issuers List Table */}
+            <div className="issuers-list-section" style={{ marginBottom: '2rem' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+                <h4>Current Issuers</h4>
+                <button
+                  className="btn btn-secondary"
+                  onClick={fetchAllIssuers}
+                  disabled={issuersLoading}
+                  title="Refresh issuer list"
+                >
+                  {issuersLoading ? 'Loading...' : 'Refresh'}
+                </button>
+              </div>
+
+              {/* Loading State */}
+              {issuersLoading && (
+                <div className="loading-state">
+                  <span className="spinner"></span>
+                  <p>Loading issuers...</p>
+                </div>
+              )}
+
+              {/* Error State */}
+              {issuersError && !issuersLoading && (
+                <div className="alert alert-error">
+                  <p>{issuersError}</p>
+                  <button 
+                    className="btn btn-secondary" 
+                    onClick={fetchAllIssuers}
+                  >
+                    Retry
+                  </button>
+                </div>
+              )}
+
+              {/* Issuers Table */}
+              {!issuersLoading && !issuersError && issuers.length > 0 && (
+                <div className="issuers-table-container">
+                  <table className="issuers-table">
+                    <thead>
+                      <tr>
+                        <th>Wallet Address</th>
+                        <th>Status</th>
+                        <th>Date Added</th>
+                        <th>Diplomas Issued</th>
+                        <th>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {issuers.map((issuer) => (
+                        <tr key={issuer.address} className={!issuer.isActive ? 'inactive' : ''}>
+                          <td>
+                            <div className="address-cell">
+                              <span className="address-text">
+                                {issuer.address.slice(0, 10)}...{issuer.address.slice(-8)}
+                              </span>
+                              <button
+                                className="btn-copy"
+                                onClick={() => {
+                                  navigator.clipboard.writeText(issuer.address);
+                                  setSuccess('Address copied to clipboard');
+                                  setTimeout(() => setSuccess(''), 2000);
+                                }}
+                                title="Copy address"
+                              >
+                                📋
+                              </button>
+                            </div>
+                          </td>
+                          <td>
+                            <span className={`status-badge ${issuer.isActive ? 'status-active' : 'status-inactive'}`}>
+                              {issuer.isActive ? 'Active' : 'Inactive'}
+                            </span>
+                          </td>
+                          <td>
+                            {new Date(issuer.dateAdded).toLocaleDateString()}
+                          </td>
+                          <td className="text-center">
+                            {issuer.diplomasIssued}
+                          </td>
+                          <td>
+                            <div className="action-buttons">
+                              {issuer.isActive && (
+                                <button
+                                  className="btn btn-danger btn-sm"
+                                  onClick={() => handleRemoveIssuerFromTable(issuer.address)}
+                                  disabled={loading}
+                                  title="Remove issuer role"
+                                >
+                                  Remove
+                                </button>
+                              )}
+                              {issuer.diplomasIssued > 0 && (
+                                <button
+                                  className="btn btn-secondary btn-sm"
+                                  onClick={() => handleViewIssuerDiplomas(issuer.address)}
+                                  title="View diplomas issued by this issuer"
+                                >
+                                  View Diplomas
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {/* Empty State */}
+              {!issuersLoading && !issuersError && issuers.length === 0 && (
+                <div className="empty-state">
+                  <p>No issuers found. Add an issuer using the form below.</p>
+                </div>
+              )}
+            </div>
+
+            <h4 style={{ marginTop: '2rem', marginBottom: '1rem' }}>Add or Remove Issuer</h4>
             <form onSubmit={handleAddIssuer} className="admin-form">
               <div className="form-group">
                 <label htmlFor="issuerAddress">Issuer Wallet Address</label>
@@ -1070,7 +1288,7 @@ const AdminPanel = ({
                   value={issuerAddress}
                   onChange={(e) => setIssuerAddress(e.target.value)}
                   placeholder="0x..."
-                  disabled={loading}
+                  disabled={addingIssuer || removingIssuer}
                 />
               </div>
 
@@ -1078,12 +1296,12 @@ const AdminPanel = ({
                 <button 
                   type="submit" 
                   className="btn btn-primary"
-                  disabled={loading || !issuerAddress}
+                  disabled={addingIssuer || removingIssuer || !issuerAddress}
                 >
-                  {loading ? (
+                  {addingIssuer ? (
                     <>
                       <span className="spinner"></span>
-                      Processing...
+                      Adding...
                     </>
                   ) : (
                     'Add Issuer'
@@ -1094,12 +1312,12 @@ const AdminPanel = ({
                   type="button"
                   onClick={handleRemoveIssuer}
                   className="btn btn-danger"
-                  disabled={loading || !issuerAddress}
+                  disabled={addingIssuer || removingIssuer || !issuerAddress}
                 >
-                  {loading ? (
+                  {removingIssuer ? (
                     <>
                       <span className="spinner"></span>
-                      Processing...
+                      Removing...
                     </>
                   ) : (
                     'Remove Issuer'

@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { getEDUTokenContract, getDiplomaManagerContract } from '../utils/contractHelpers';
 import { batchFetchMetadata } from '../services/metadataCache';
 import { parseDiplomaMetadata } from '../utils/contractHelpers';
+import { getAllIssuers } from '../utils/roleHelpers';
 
 const useContract = (web3, account) => {
   const [eduTokenContract, setEduTokenContract] = useState(null);
@@ -551,6 +552,71 @@ const useContract = (web3, account) => {
     }
   }, [diplomaManagerContract]);
 
+  /**
+   * Get all issuers with statistics
+   * @returns {Promise<Array>} Array of issuer objects with stats
+   */
+  const getIssuersWithStats = useCallback(async () => {
+    if (!diplomaManagerContract) {
+      console.log('No diploma manager contract available');
+      return [];
+    }
+
+    try {
+      setLoading(true);
+      
+      console.log('Getting all issuers from events...');
+      // Get all issuers from events
+      const issuers = await getAllIssuers(diplomaManagerContract);
+      console.log('Raw issuers found:', issuers.length, issuers);
+      
+      console.log('Fetching DiplomaIssued events...');
+      // Get all DiplomaIssued events
+      const diplomaEvents = await diplomaManagerContract.getPastEvents('DiplomaIssued', {
+        fromBlock: 0,
+        toBlock: 'latest'
+      });
+      console.log('DiplomaIssued events found:', diplomaEvents.length);
+
+      // Count diplomas issued by each issuer
+      const diplomaCountMap = new Map();
+      
+      for (const event of diplomaEvents) {
+        const txHash = event.transactionHash;
+        
+        try {
+          // Get transaction to check who sent it (the issuer)
+          const tx = await diplomaManagerContract._requestManager.provider.eth.getTransaction(txHash);
+          const issuerAddress = tx.from.toLowerCase();
+          
+          diplomaCountMap.set(
+            issuerAddress, 
+            (diplomaCountMap.get(issuerAddress) || 0) + 1
+          );
+        } catch (err) {
+          console.warn(`Failed to get transaction ${txHash}:`, err);
+        }
+      }
+
+      console.log('Diploma count by issuer:', Array.from(diplomaCountMap.entries()));
+
+      // Enrich issuer data with diploma counts
+      const issuersWithStats = issuers.map(issuer => ({
+        ...issuer,
+        diplomasIssued: diplomaCountMap.get(issuer.address.toLowerCase()) || 0
+      }));
+
+      console.log('Final issuers with stats:', issuersWithStats);
+      return issuersWithStats;
+    } catch (err) {
+      console.error('Error getting issuers with stats:', err);
+      setError(err.message);
+      return [];
+    } finally {
+      setLoading(false);
+    }
+  }, [diplomaManagerContract]);
+
   return {
     eduTokenContract,
     diplomaManagerContract,
@@ -575,6 +641,7 @@ const useContract = (web3, account) => {
     removeIssuer,
     revokeDiploma,
     checkRole,
+    getIssuersWithStats,
   };
 };
 

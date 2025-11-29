@@ -404,6 +404,18 @@ h1, h2, h3, h4, h5, h6 {
   color: var(--primary-color);
 }
 
+.or-divider {
+  margin: var(--spacing-lg) 0;
+  color: var(--text-tertiary);
+  font-weight: 600;
+  font-size: 1rem;
+  text-align: center;
+}
+
+.welcome-card .btn {
+  margin-top: var(--spacing-md);
+}
+
 /* ========== Content Wrapper ========== */
 .content-wrapper h2 {
   font-family: var(--font-serif);
@@ -2642,4 +2654,227 @@ button + .alert {
   .modal-actions .btn {
     width: 100%;
   }
+}
+
+/* ========== Issuer List Table Styles ========== */
+
+.issuers-list-section {
+  margin-bottom: var(--spacing-xl);
+}
+
+.issuers-table-container {
+  margin-top: var(--spacing-md);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: white;
+}
+
+.issuers-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.issuers-table thead {
+  background: var(--bg-secondary);
+}
+
+.issuers-table th {
+  padding: var(--spacing-md);
+  text-align: left;
+  font-weight: 600;
+  color: var(--text-primary);
+  border-bottom: 2px solid var(--border-color);
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.issuers-table td {
+  padding: var(--spacing-md);
+  border-bottom: 1px solid var(--border-color);
+  color: var(--text-primary);
+}
+
+.issuers-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.issuers-table tbody tr:hover {
+  background: rgba(140, 21, 21, 0.02);
+}
+
+.issuers-table tbody tr.inactive {
+  opacity: 0.6;
+  background: var(--bg-secondary);
+}
+
+.issuers-table tbody tr.inactive:hover {
+  background: var(--bg-tertiary);
+}
+
+/* Address Cell Styles */
+.address-cell {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+}
+
+.address-text {
+  font-family: 'Courier New', monospace;
+  font-size: 13px;
+}
+
+.btn-copy {
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 2px 4px;
+  font-size: 14px;
+  opacity: 0.6;
+  transition: opacity 0.2s ease;
+}
+
+.btn-copy:hover {
+  opacity: 1;
+}
+
+/* Status Badge Styles for Issuer Table */
+.status-badge.status-active {
+  background: var(--success-bg);
+  color: var(--success-text);
+  border: 1px solid var(--success-border);
+  padding: 4px 12px;
+  border-radius: var(--radius-sm);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  display: inline-block;
+}
+
+.status-badge.status-inactive {
+  background: var(--bg-tertiary);
+  color: var(--text-tertiary);
+  border: 1px solid var(--border-color);
+  padding: 4px 12px;
+  border-radius: var(--radius-sm);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  display: inline-block;
+}
+
+/* Action Buttons in Table */
+.action-buttons {
+  display: flex;
+  gap: var(--spacing-xs);
+  flex-wrap: wrap;
+}
+
+.action-buttons .btn-sm {
+  font-size: 12px;
+  padding: 4px 10px;
+  white-space: nowrap;
+}
+
+/* Center align for specific columns */
+.issuers-table td.text-center {
+  text-align: center;
+}
+
+/* Loading State for Issuers */
+.loading-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: var(--spacing-xl);
+  gap: var(--spacing-md);
+  background: var(--bg-secondary);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-color);
+}
+
+.loading-state .spinner {
+  margin-bottom: var(--spacing-sm);
+}
+
+.loading-state p {
+  color: var(--text-secondary);
+  margin: 0;
+}
+
+/* Empty State for Issuers */
+.empty-state {
+  padding: var(--spacing-xl);
+  text-align: center;
+  background: var(--bg-secondary);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-color);
+}
+
+.empty-state p {
+  color: var(--text-secondary);
+  margin: 0;
+}
+
+/* Responsive Styles for Issuer Table */
+@media (max-width: 768px) {
+  .issuers-table-container {
+    overflow-x: auto;
+  }
+
+  .issuers-table {
+    min-width: 800px;
+  }
+
+  .action-buttons {
+    flex-direction: column;
+  }
+
+  .action-buttons .btn-sm {
+    width: 100%;
+  }
+}
+
+/* ========== Batch Issue Recipient Status Styles ========== */
+
+.diploma-table tbody tr.warning-row {
+  background-color: #fff3cd;
+}
+
+.diploma-table tbody tr.warning-row:hover {
+  background-color: #ffe69c;
+}
+
+.diploma-table .sufficient {
+  color: var(--success-text);
+  font-weight: 600;
+}
+
+.diploma-table .insufficient {
+  color: var(--error-text);
+  font-weight: 600;
+}
+
+.diploma-table .text-muted {
+  color: var(--text-tertiary);
+  font-style: italic;
+}
+
+.price-info-card .info-row.warning {
+  background-color: var(--warning-bg);
+  padding: var(--spacing-sm);
+  border-radius: var(--radius-sm);
+  border-left: 3px solid var(--warning-text);
+}
+
+.price-info-card .info-row.success {
+  background-color: var(--success-bg);
+  padding: var(--spacing-sm);
+  border-radius: var(--radius-sm);
+  border-left: 3px solid var(--success-text);
 }

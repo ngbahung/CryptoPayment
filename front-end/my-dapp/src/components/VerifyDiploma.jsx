@@ -5,7 +5,8 @@ import { getEtherscanUrl } from '../utils/constants';
 
 const VerifyDiploma = ({ 
   verifyDiploma,
-  isCorrectNetwork 
+  isCorrectNetwork,
+  account 
 }) => {
   const [tokenId, setTokenId] = useState('');
   const [loading, setLoading] = useState(false);
@@ -113,7 +114,8 @@ const VerifyDiploma = ({
     });
   };
 
-  if (!isCorrectNetwork) {
+  // Only show network warning if connected but on wrong network
+  if (account && !isCorrectNetwork) {
     return (
       <div className="verify-diploma">
         <div className="alert alert-warning">

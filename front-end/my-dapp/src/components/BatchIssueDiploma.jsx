@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import Web3 from 'web3';
 import { formatTokenAmount, createDiplomaMetadata } from '../utils/contractHelpers';
 import { uploadFileToIPFS, uploadMetadataToIPFS } from '../services/ipfsService';
 import { parseCSV, downloadCSVTemplate, validateBatchData } from '../utils/csvParser';
@@ -29,29 +30,68 @@ const BatchIssueDiploma = ({
   const [allowance, setAllowance] = useState('0');
   const [csvErrors, setCsvErrors] = useState([]);
   const [activeTab, setActiveTab] = useState('csv'); // 'csv' or 'manual'
+  const [recipientsData, setRecipientsData] = useState(new Map()); // Map of address -> {balance, allowance}
 
-  // Fetch price, balance, and allowance
+  // Fetch price
   useEffect(() => {
-    const fetchData = async () => {
+    const fetchPrice = async () => {
       if (!account || !isCorrectNetwork) return;
 
       try {
         const price = await getIssuancePrice();
         setIssuancePrice(formatTokenAmount(price));
-
-        const bal = await getEDUBalance(account);
-        setBalance(formatTokenAmount(bal));
-
-        const DiplomaManagerArtifact = require('../contracts/DiplomaManager.json');
-        const allow = await getAllowance(account, DiplomaManagerArtifact.address);
-        setAllowance(formatTokenAmount(allow));
       } catch (err) {
-        console.error('Error fetching data:', err);
+        console.error('Error fetching price:', err);
       }
     };
 
-    fetchData();
-  }, [account, getIssuancePrice, getEDUBalance, getAllowance, isCorrectNetwork]);
+    fetchPrice();
+  }, [account, getIssuancePrice, isCorrectNetwork]);
+
+  // Fetch balance and allowance for each unique recipient address
+  useEffect(() => {
+    const fetchRecipientsData = async () => {
+      if (!isCorrectNetwork || !getEDUBalance || !getAllowance || diplomaData.length === 0) {
+        setRecipientsData(new Map());
+        return;
+      }
+
+      const web3 = new Web3();
+      const DiplomaManagerArtifact = require('../contracts/DiplomaManager.json');
+
+      // Get unique recipient addresses
+      const uniqueAddresses = [...new Set(diplomaData.map(d => d.recipientAddress).filter(addr => {
+        return addr && web3.utils.isAddress(addr);
+      }))];
+
+      if (uniqueAddresses.length === 0) {
+        setRecipientsData(new Map());
+        return;
+      }
+
+      try {
+        const dataMap = new Map();
+        
+        for (const address of uniqueAddresses) {
+          const bal = await getEDUBalance(address);
+          const allow = await getAllowance(address, DiplomaManagerArtifact.address);
+          
+          dataMap.set(address.toLowerCase(), {
+            balance: formatTokenAmount(bal),
+            allowance: formatTokenAmount(allow)
+          });
+        }
+
+        setRecipientsData(dataMap);
+      } catch (err) {
+        console.error('Error fetching recipients data:', err);
+      }
+    };
+
+    // Debounce to avoid too many calls
+    const timer = setTimeout(fetchRecipientsData, 500);
+    return () => clearTimeout(timer);
+  }, [diplomaData, getEDUBalance, getAllowance, isCorrectNetwork]);
 
   const handleCSVUpload = async (e) => {
     const file = e.target.files[0];
@@ -295,9 +335,24 @@ const BatchIssueDiploma = ({
     );
   }
 
-  const totalCost = parseFloat(issuancePrice) * diplomaData.length;
-  const hasSufficientBalance = parseFloat(balance) >= totalCost;
-  const hasSufficientAllowance = parseFloat(allowance) >= totalCost;
+  // Check if all recipients have sufficient balance and allowance
+  const web3 = new Web3();
+  
+  const recipientsWithIssues = diplomaData.filter(diploma => {
+    if (!diploma.recipientAddress || !web3.utils.isAddress(diploma.recipientAddress)) return false;
+    
+    const recipientData = recipientsData.get(diploma.recipientAddress.toLowerCase());
+    if (!recipientData) return true; // No data yet, consider as issue
+    
+    const balance = parseFloat(recipientData.balance);
+    const allowance = parseFloat(recipientData.allowance);
+    const price = parseFloat(issuancePrice);
+    
+    return balance < price || allowance < price;
+  });
+
+  const hasSufficientBalance = recipientsWithIssues.length === 0 && diplomaData.length > 0;
+  const hasSufficientAllowance = recipientsWithIssues.length === 0 && diplomaData.length > 0;
 
   return (
     <div className="batch-issue-diploma">
@@ -319,22 +374,18 @@ const BatchIssueDiploma = ({
           <span className="label">Diplomas to Issue:</span>
           <span className="value">{diplomaData.length}</span>
         </div>
-        <div className="info-row">
-          <span className="label">Total Cost:</span>
-          <span className="value highlight">{totalCost.toFixed(2)} EDU</span>
-        </div>
-        <div className="info-row">
-          <span className="label">Your Balance:</span>
-          <span className={`value ${hasSufficientBalance ? 'sufficient' : 'insufficient'}`}>
-            {parseFloat(balance).toFixed(2)} EDU
-          </span>
-        </div>
-        <div className="info-row">
-          <span className="label">Your Allowance:</span>
-          <span className={`value ${hasSufficientAllowance ? 'sufficient' : 'insufficient'}`}>
-            {parseFloat(allowance).toFixed(2)} EDU
-          </span>
-        </div>
+        {recipientsWithIssues.length > 0 && (
+          <div className="info-row warning">
+            <span className="label">⚠️ Recipients with Insufficient Funds:</span>
+            <span className="value insufficient">{recipientsWithIssues.length}</span>
+          </div>
+        )}
+        {diplomaData.length > 0 && recipientsWithIssues.length === 0 && (
+          <div className="info-row success">
+            <span className="label">✓ All Recipients Ready:</span>
+            <span className="value sufficient">All have sufficient balance & allowance</span>
+          </div>
+        )}
       </div>
 
       {/* Tab Navigation */}
@@ -450,6 +501,8 @@ const BatchIssueDiploma = ({
                 <tr>
                   <th>#</th>
                   <th>Recipient Address</th>
+                  <th>Balance</th>
+                  <th>Allowance</th>
                   <th>Student Name</th>
                   <th>Course</th>
                   <th>Institution</th>
@@ -459,8 +512,19 @@ const BatchIssueDiploma = ({
                 </tr>
               </thead>
               <tbody>
-                {diplomaData.map((diploma, index) => (
-                  <tr key={index}>
+                {diplomaData.map((diploma, index) => {
+                  const recipientData = diploma.recipientAddress && web3.utils.isAddress(diploma.recipientAddress)
+                    ? recipientsData.get(diploma.recipientAddress.toLowerCase())
+                    : null;
+                  
+                  const recipientBalance = recipientData ? parseFloat(recipientData.balance) : 0;
+                  const recipientAllowance = recipientData ? parseFloat(recipientData.allowance) : 0;
+                  const price = parseFloat(issuancePrice);
+                  const hasBalance = recipientBalance >= price;
+                  const hasAllowance = recipientAllowance >= price;
+
+                  return (
+                  <tr key={index} className={(!hasBalance || !hasAllowance) && recipientData ? 'warning-row' : ''}>
                     <td>{index + 1}</td>
                     <td>
                       {activeTab === 'manual' ? (
@@ -473,6 +537,24 @@ const BatchIssueDiploma = ({
                         />
                       ) : (
                         <span className="address-cell">{diploma.recipientAddress}</span>
+                      )}
+                    </td>
+                    <td>
+                      {recipientData ? (
+                        <span className={hasBalance ? 'sufficient' : 'insufficient'}>
+                          {recipientBalance.toFixed(2)} EDU
+                        </span>
+                      ) : (
+                        <span className="text-muted">-</span>
+                      )}
+                    </td>
+                    <td>
+                      {recipientData ? (
+                        <span className={hasAllowance ? 'sufficient' : 'insufficient'}>
+                          {recipientAllowance.toFixed(2)} EDU
+                        </span>
+                      ) : (
+                        <span className="text-muted">-</span>
                       )}
                     </td>
                     <td>
@@ -551,7 +633,8 @@ const BatchIssueDiploma = ({
                       </button>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>

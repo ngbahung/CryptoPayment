@@ -57,6 +57,7 @@ function App() {
     addIssuer,
     removeIssuer,
     revokeDiploma,
+    getIssuersWithStats,
   } = useContract(web3, account);
 
   // Roles hook
@@ -133,29 +134,49 @@ function App() {
       <main className="app-main">
         {!isConnected ? (
           <div className="welcome-section">
-            <div className="welcome-card">
-              <h2>Welcome to Diploma DApp</h2>
-              <p>
-                A decentralized application for issuing, managing, and verifying educational diplomas as NFTs on the Ethereum blockchain.
-              </p>
-              <div className="features">
-                <div className="feature">
-                  <h3>Secure</h3>
-                  <p>Diplomas are stored immutably on the blockchain</p>
-                </div>
-                <div className="feature">
-                  <h3>Verifiable</h3>
-                  <p>Anyone can verify the authenticity of a diploma</p>
-                </div>
-                <div className="feature">
-                  <h3>Decentralized</h3>
-                  <p>No single point of failure or control</p>
+            {/* Show Verify tab even when not connected if URL has #verify */}
+            {activeTab === 'verify' ? (
+              <div className="app-content">
+                <div className="content-wrapper">
+                  <VerifyDiploma
+                    verifyDiploma={verifyDiploma}
+                    isCorrectNetwork={isCorrectNetwork}
+                    account={account}
+                  />
                 </div>
               </div>
-              <p className="connect-prompt">
-                Connect your MetaMask wallet to get started
-              </p>
-            </div>
+            ) : (
+              <div className="welcome-card">
+                <h2>Welcome to Diploma DApp</h2>
+                <p>
+                  A decentralized application for issuing, managing, and verifying educational diplomas as NFTs on the Ethereum blockchain.
+                </p>
+                <div className="features">
+                  <div className="feature">
+                    <h3>Secure</h3>
+                    <p>Diplomas are stored immutably on the blockchain</p>
+                  </div>
+                  <div className="feature">
+                    <h3>Verifiable</h3>
+                    <p>Anyone can verify the authenticity of a diploma</p>
+                  </div>
+                  <div className="feature">
+                    <h3>Decentralized</h3>
+                    <p>No single point of failure or control</p>
+                  </div>
+                </div>
+                <p className="connect-prompt">
+                  Connect your MetaMask wallet to get started
+                </p>
+                <p className="or-divider">OR</p>
+                <button 
+                  className="btn btn-secondary"
+                  onClick={() => setActiveTab('verify')}
+                >
+                  🔍 Verify a Diploma
+                </button>
+              </div>
+            )}
           </div>
         ) : (
           <>
@@ -258,6 +279,7 @@ function App() {
                         transferEDUTokens={transferEDUTokens}
                         getEDUBalance={getEDUBalance}
                         isCorrectNetwork={isCorrectNetwork}
+                        getIssuersWithStats={getIssuersWithStats}
                       />
                     )}
                   </div>
