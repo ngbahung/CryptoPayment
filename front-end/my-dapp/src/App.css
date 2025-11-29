@@ -612,6 +612,12 @@ h1, h2, h3, h4, h5, h6 {
   font-size: 1rem;
 }
 
+/* Add spacing when alert immediately follows a form or button */
+form + .alert,
+button + .alert {
+  margin-top: var(--spacing-lg);
+}
+
 .alert h3 {
   margin-bottom: var(--spacing-xs);
   font-size: 1.125rem;
