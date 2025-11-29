@@ -153,6 +153,32 @@ export const getAllIssuers = async (diplomaManagerContract) => {
     // Build a map of issuers
     const issuersMap = new Map();
 
+    // First, check the contract owner/deployer
+    // The deployer gets ISSUER_ROLE in constructor but no event is emitted
+    try {
+      const ownerAddress = await diplomaManagerContract.methods.owner().call();
+      if (ownerAddress) {
+        const hasIssuerRole = await checkUserRole(diplomaManagerContract, ownerAddress, ROLES.ISSUER_ROLE);
+        
+        if (hasIssuerRole) {
+          console.log(`Deployer ${ownerAddress} has ISSUER_ROLE, adding to list`);
+          
+          // Try to get the deployment block/timestamp
+          // We'll use the contract creation as the dateAdded
+          issuersMap.set(ownerAddress.toLowerCase(), {
+            address: ownerAddress,
+            dateAdded: 'Contract Deployment',
+            timestamp: 0, // Will be at the beginning of the list
+            isActive: true,
+            blockNumber: 0,
+            isDeployer: true
+          });
+        }
+      }
+    } catch (err) {
+      console.warn('Could not fetch contract owner:', err);
+    }
+
     // Fetch all RoleGranted events for ISSUER_ROLE
     const grantedEvents = await diplomaManagerContract.getPastEvents('RoleGranted', {
       fromBlock: 0,
@@ -173,7 +199,8 @@ export const getAllIssuers = async (diplomaManagerContract) => {
         dateAdded: new Date(timestamp * 1000).toISOString(),
         timestamp: timestamp,
         isActive: true,
-        blockNumber: event.blockNumber
+        blockNumber: event.blockNumber,
+        isDeployer: false
       });
     }
 
@@ -198,32 +225,43 @@ export const getAllIssuers = async (diplomaManagerContract) => {
 
     // For each issuer address, check if they still have the role
     for (const issuerAddress of issuerAddresses) {
-      if (!issuersMap.has(issuerAddress)) {
-        // Check if this address currently has ISSUER_ROLE
-        const hasRole = await checkUserRole(diplomaManagerContract, issuerAddress, ROLES.ISSUER_ROLE);
+      // Check if this address currently has ISSUER_ROLE
+      const hasRole = await checkUserRole(diplomaManagerContract, issuerAddress, ROLES.ISSUER_ROLE);
+      
+      console.log(`Checking issuer ${issuerAddress}: hasRole = ${hasRole}`);
+      
+      if (hasRole) {
+        // Find the first diploma issued by this address
+        let firstDiplomaBlock = null;
+        let firstDiplomaTimestamp = Date.now() / 1000;
         
-        console.log(`Checking issuer ${issuerAddress}: hasRole = ${hasRole}`);
-        
-        if (hasRole) {
-          // Find the first diploma issued by this address
-          let firstDiplomaBlock = null;
-          let firstDiplomaTimestamp = Date.now() / 1000;
-          
-          for (const event of diplomaEvents) {
-            try {
-              const tx = await diplomaManagerContract._requestManager.provider.eth.getTransaction(event.transactionHash);
-              if (tx.from.toLowerCase() === issuerAddress) {
-                if (!firstDiplomaBlock || event.blockNumber < firstDiplomaBlock) {
-                  firstDiplomaBlock = event.blockNumber;
-                  const block = await diplomaManagerContract._requestManager.provider.eth.getBlock(event.blockNumber);
-                  firstDiplomaTimestamp = parseInt(block.timestamp);
-                }
+        for (const event of diplomaEvents) {
+          try {
+            const tx = await diplomaManagerContract._requestManager.provider.eth.getTransaction(event.transactionHash);
+            if (tx.from.toLowerCase() === issuerAddress) {
+              if (!firstDiplomaBlock || event.blockNumber < firstDiplomaBlock) {
+                firstDiplomaBlock = event.blockNumber;
+                const block = await diplomaManagerContract._requestManager.provider.eth.getBlock(event.blockNumber);
+                firstDiplomaTimestamp = parseInt(block.timestamp);
               }
-            } catch (err) {
-              console.warn(`Error processing diploma event:`, err);
             }
+          } catch (err) {
+            console.warn(`Error processing diploma event:`, err);
           }
+        }
 
+        // If issuer already in map (e.g., deployer), update with more accurate timestamp
+        if (issuersMap.has(issuerAddress)) {
+          const existingIssuer = issuersMap.get(issuerAddress);
+          // Only update if we found an earlier timestamp or if current one is placeholder
+          if (existingIssuer.timestamp === 0 || firstDiplomaTimestamp < existingIssuer.timestamp) {
+            console.log(`Updating issuer ${issuerAddress} with diploma issuance timestamp`);
+            existingIssuer.dateAdded = new Date(firstDiplomaTimestamp * 1000).toISOString();
+            existingIssuer.timestamp = firstDiplomaTimestamp;
+            existingIssuer.blockNumber = firstDiplomaBlock || 0;
+          }
+        } else {
+          // Add new issuer
           console.log(`Adding issuer ${issuerAddress} to list`);
           
           issuersMap.set(issuerAddress, {
@@ -231,7 +269,8 @@ export const getAllIssuers = async (diplomaManagerContract) => {
             dateAdded: new Date(firstDiplomaTimestamp * 1000).toISOString(),
             timestamp: firstDiplomaTimestamp,
             isActive: true,
-            blockNumber: firstDiplomaBlock || 0
+            blockNumber: firstDiplomaBlock || 0,
+            isDeployer: false
           });
         }
       }
@@ -257,10 +296,19 @@ export const getAllIssuers = async (diplomaManagerContract) => {
       }
     }
 
-    // Convert map to array and sort by date added (newest first)
+    // Convert map to array and sort by date added
+    // Deployers (timestamp 0) go first, then sort by timestamp (newest first)
     const issuers = Array.from(issuersMap.values())
-      .sort((a, b) => b.timestamp - a.timestamp);
+      .sort((a, b) => {
+        // Deployers always first
+        if (a.isDeployer && !b.isDeployer) return -1;
+        if (!a.isDeployer && b.isDeployer) return 1;
+        
+        // Then sort by timestamp (newest first)
+        return b.timestamp - a.timestamp;
+      });
 
+    console.log(`Found ${issuers.length} total issuers`);
     return issuers;
   } catch (error) {
     console.error('Error fetching issuers from events:', error);

@@ -1235,7 +1235,14 @@ const AdminPanel = ({
                             </span>
                           </td>
                           <td>
-                            {new Date(issuer.dateAdded).toLocaleDateString()}
+                            {issuer.dateAdded === 'Contract Deployment' ? (
+                              <span title="Issuer role granted during contract deployment">
+                                {issuer.dateAdded}
+                                {issuer.isDeployer && ' (Deployer)'}
+                              </span>
+                            ) : (
+                              new Date(issuer.dateAdded).toLocaleDateString()
+                            )}
                           </td>
                           <td className="text-center">
                             {issuer.diplomasIssued}
