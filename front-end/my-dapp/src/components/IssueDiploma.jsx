@@ -11,6 +11,7 @@ const IssueDiploma = ({
   getIssuancePrice,
   getEDUBalance,
   getAllowance,
+  checkDiplomaIdExists,
   isCorrectNetwork
 }) => {
   const [formData, setFormData] = useState({
@@ -132,7 +133,7 @@ const IssueDiploma = ({
       return;
     }
 
-    if (!formData.studentName || !formData.courseName || !formData.institution) {
+    if (!formData.studentName || !formData.courseName || !formData.institution || !formData.diplomaId) {
       setError('Please fill in all required fields');
       return;
     }
@@ -144,6 +145,13 @@ const IssueDiploma = ({
     setTokenId('');
 
     try {
+      // Check if diploma ID already exists
+      setCurrentStep('Checking diploma ID uniqueness...');
+      const idExists = await checkDiplomaIdExists(formData.diplomaId);
+      if (idExists) {
+        throw new Error(`Diploma ID "${formData.diplomaId}" already exists. Please use a unique diploma ID.`);
+      }
+
       // Re-check recipient balance and allowance directly from blockchain BEFORE transaction
       setCurrentStep('Verifying recipient balance and approval...');
       

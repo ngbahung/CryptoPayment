@@ -89,13 +89,28 @@ export const parseCSVText = (text) => {
       continue;
     }
     
+    let issueDate = values[headerMap['issueDate']]?.trim() || '';
+    
+    // Normalize date if it is M/D/YYYY or M/D/YY (Excel format)
+    const excelDateRegex = /^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/;
+    const match = issueDate.match(excelDateRegex);
+    if (match) {
+      const month = match[1].padStart(2, '0');
+      const day = match[2].padStart(2, '0');
+      let year = match[3];
+      if (year.length === 2) {
+        year = '20' + year; // Assume 20xx
+      }
+      issueDate = `${year}-${month}-${day}`;
+    }
+
     const rowData = {
       recipientAddress: values[headerMap['recipientAddress']]?.trim() || '',
       studentName: values[headerMap['studentName']]?.trim() || '',
       courseName: values[headerMap['courseName']]?.trim() || '',
       institution: values[headerMap['institution']]?.trim() || '',
       diplomaId: values[headerMap['diplomaId']]?.trim() || '',
-      issueDate: values[headerMap['issueDate']]?.trim() || '',
+      issueDate,
       rowNumber
     };
     

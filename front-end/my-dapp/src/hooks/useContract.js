@@ -491,6 +491,39 @@ const useContract = (web3, account) => {
     }
   }, [diplomaManagerContract]);
 
+  const checkDiplomaIdExists = useCallback(async (diplomaId) => {
+    if (!diplomaManagerContract || !diplomaId) return false;
+
+    try {
+      // Get all DiplomaIssued events
+      const events = await diplomaManagerContract.getPastEvents('DiplomaIssued', {
+        fromBlock: 0,
+        toBlock: 'latest'
+      });
+
+      // Fetch metadata for each diploma and check diploma ID
+      for (const event of events) {
+        const { metadataURI } = event.returnValues;
+        try {
+          const metadata = await batchFetchMetadata([metadataURI]);
+          if (metadata && metadata[0]) {
+            const parsedMetadata = parseDiplomaMetadata(metadata[0]);
+            if (parsedMetadata && parsedMetadata.diplomaId === diplomaId) {
+              return true; // Diploma ID already exists
+            }
+          }
+        } catch (err) {
+          console.warn('Error checking diploma ID:', err);
+        }
+      }
+
+      return false; // Diploma ID does not exist
+    } catch (err) {
+      console.error('Error checking diploma ID existence:', err);
+      return false;
+    }
+  }, [diplomaManagerContract]);
+
   return {
     eduTokenContract,
     diplomaManagerContract,
@@ -508,6 +541,7 @@ const useContract = (web3, account) => {
     getDiplomasByOwner,
     getAllDiplomas,
     getIssuancePrice,
+    checkDiplomaIdExists,
     // Admin functions
     setIssuancePrice,
     addIssuer,

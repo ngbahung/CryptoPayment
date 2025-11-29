@@ -11,6 +11,7 @@ const BatchIssueDiploma = ({
   getIssuancePrice,
   getEDUBalance,
   getAllowance,
+  checkDiplomaIdExists,
   isCorrectNetwork
 }) => {
   const [diplomaData, setDiplomaData] = useState([]);
@@ -20,6 +21,7 @@ const BatchIssueDiploma = ({
   const [progress, setProgress] = useState({ current: 0, total: 0 });
   const [txHash, setTxHash] = useState('');
   const [tokenIds, setTokenIds] = useState([]);
+  const [issuedDiplomas, setIssuedDiplomas] = useState([]); // Store diploma details with token IDs
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [issuancePrice, setIssuancePrice] = useState('0');
@@ -122,6 +124,9 @@ const BatchIssueDiploma = ({
     setError('');
     setSuccess('');
     setTemplateFile(null);
+    setIssuedDiplomas([]);
+    setTokenIds([]);
+    setTxHash('');
     
     // Reset file inputs
     const csvInput = document.getElementById('csvFile');
@@ -164,7 +169,24 @@ const BatchIssueDiploma = ({
     setProgress({ current: 0, total: totalCount });
 
     try {
-      // Step 1: Upload template file to IPFS (if provided)
+      // Step 1: Check for duplicate diploma IDs in batch
+      setCurrentStep('Validating diploma IDs...');
+      const diplomaIds = diplomaData.map(d => d.diplomaId);
+      const duplicatesInBatch = diplomaIds.filter((id, index) => diplomaIds.indexOf(id) !== index);
+      
+      if (duplicatesInBatch.length > 0) {
+        throw new Error(`Duplicate diploma IDs found in batch: ${[...new Set(duplicatesInBatch)].join(', ')}. Each diploma must have a unique ID.`);
+      }
+
+      // Step 2: Check if any diploma ID already exists in blockchain
+      for (let i = 0; i < diplomaData.length; i++) {
+        const idExists = await checkDiplomaIdExists(diplomaData[i].diplomaId);
+        if (idExists) {
+          throw new Error(`Diploma ID "${diplomaData[i].diplomaId}" (row ${i + 1}) already exists. Please use unique diploma IDs.`);
+        }
+      }
+
+      // Step 3: Upload template file to IPFS (if provided)
       let templateIpfsUri = '';
       if (templateFile) {
         setCurrentStep('Uploading template file to IPFS...');
@@ -173,7 +195,7 @@ const BatchIssueDiploma = ({
         console.log('Template file uploaded:', templateIpfsUri);
       }
 
-      // Step 2: Create and upload metadata for each diploma
+      // Step 4: Create and upload metadata for each diploma
       setCurrentStep('Creating and uploading diploma metadata...');
       const metadataURIs = [];
       
@@ -192,17 +214,37 @@ const BatchIssueDiploma = ({
         console.log(`Metadata ${i + 1}/${totalCount} uploaded:`, metadataUri);
       }
 
-      // Step 3: Batch issue diplomas on blockchain
+      // Step 5: Batch issue diplomas on blockchain
       setCurrentStep('Issuing diplomas on blockchain...');
       const recipients = diplomaData.map(d => d.recipientAddress);
       const result = await batchIssueDiploma(recipients, metadataURIs);
       
       setTxHash(result.receipt.hash);
       setTokenIds(result.tokenIds || []);
-      setSuccess(`Successfully issued ${totalCount} diploma(s)!`);
       
-      // Clear form after success
-      clearAll();
+      // Map token IDs with diploma details
+      const issuedDetails = diplomaData.map((diploma, index) => ({
+        tokenId: result.tokenIds[index],
+        diplomaId: diploma.diplomaId,
+        studentName: diploma.studentName,
+        courseName: diploma.courseName,
+        recipient: diploma.recipientAddress
+      }));
+      setIssuedDiplomas(issuedDetails);
+      
+      const successMsg = `Successfully issued ${totalCount} diploma(s)!`;
+      setSuccess(successMsg);
+      
+      // Clear form data but keep success message and issued diplomas info
+      setDiplomaData([]);
+      setCsvErrors([]);
+      setTemplateFile(null);
+      
+      // Reset file inputs
+      const csvInput = document.getElementById('csvFile');
+      const templateInput = document.getElementById('templateFile');
+      if (csvInput) csvInput.value = '';
+      if (templateInput) templateInput.value = '';
 
     } catch (err) {
       console.error('Error in batch issuance:', err);
@@ -540,9 +582,31 @@ const BatchIssueDiploma = ({
       {success && (
         <div className="alert alert-success">
           <p>{success}</p>
-          {tokenIds.length > 0 && (
+          {issuedDiplomas.length > 0 && (
             <div className="success-details">
-              <p><strong>Token IDs:</strong> {tokenIds.join(', ')}</p>
+              <h4>Issued Diplomas:</h4>
+              <div className="issued-diplomas-table">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Token ID</th>
+                      <th>Diploma ID</th>
+                      <th>Student Name</th>
+                      <th>Course</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {issuedDiplomas.map((diploma, index) => (
+                      <tr key={index}>
+                        <td><strong>#{diploma.tokenId}</strong></td>
+                        <td>{diploma.diplomaId}</td>
+                        <td>{diploma.studentName}</td>
+                        <td>{diploma.courseName}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
           {txHash && (
@@ -552,7 +616,7 @@ const BatchIssueDiploma = ({
               rel="noopener noreferrer"
               className="tx-link"
             >
-              View Transaction
+              View Transaction on Etherscan
             </a>
           )}
         </div>

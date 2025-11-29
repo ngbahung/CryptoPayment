@@ -7,6 +7,7 @@ import WalletConnect from './components/WalletConnect';
 import ApproveToken from './components/ApproveToken';
 import IssueDiploma from './components/IssueDiploma';
 import BatchIssueDiploma from './components/BatchIssueDiploma';
+import ManageIssuedDiplomas from './components/ManageIssuedDiplomas';
 import ViewDiplomas from './components/ViewDiplomas';
 import VerifyDiploma from './components/VerifyDiploma';
 import AdminPanel from './components/AdminPanel';
@@ -51,6 +52,7 @@ function App() {
     getDiplomasByOwner,
     getAllDiplomas,
     getIssuancePrice,
+    checkDiplomaIdExists,
     setIssuancePrice,
     addIssuer,
     removeIssuer,
@@ -70,6 +72,7 @@ function App() {
     { id: 'approve', label: '💰 Approve Tokens', visible: true },
     { id: 'issue', label: '🎓 Issue Diploma', visible: isIssuer, requiresRole: 'ISSUER' },
     { id: 'batch', label: '📚 Batch Issue', visible: isIssuer, requiresRole: 'ISSUER' },
+    { id: 'manage', label: '📋 Manage Issued', visible: isIssuer, requiresRole: 'ISSUER' },
     { id: 'view', label: '📜 My Diplomas', visible: true },
     { id: 'verify', label: '🔍 Verify', visible: true },
     { id: 'admin', label: '⚙️ Admin', visible: isAdmin, requiresRole: 'ADMIN' },
@@ -199,6 +202,7 @@ function App() {
                         getIssuancePrice={getIssuancePrice}
                         getEDUBalance={getEDUBalance}
                         getAllowance={getAllowance}
+                        checkDiplomaIdExists={checkDiplomaIdExists}
                         isCorrectNetwork={isCorrectNetwork}
                       />
                     )}
@@ -211,7 +215,18 @@ function App() {
                         getIssuancePrice={getIssuancePrice}
                         getEDUBalance={getEDUBalance}
                         getAllowance={getAllowance}
+                        checkDiplomaIdExists={checkDiplomaIdExists}
                         isCorrectNetwork={isCorrectNetwork}
+                      />
+                    )}
+
+                    {activeTab === 'manage' && (
+                      <ManageIssuedDiplomas
+                        account={account}
+                        isIssuer={isIssuer}
+                        revokeDiploma={revokeDiploma}
+                        isCorrectNetwork={isCorrectNetwork}
+                        diplomaManagerContract={diplomaManagerContract}
                       />
                     )}
 
