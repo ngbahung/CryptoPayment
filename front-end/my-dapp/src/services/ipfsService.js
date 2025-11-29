@@ -57,7 +57,7 @@ export const uploadFileToIPFS = async (file) => {
       
       // Check if it's a network error
       if (!response.status) {
-        throw new Error('Failed to connect to backend server. Please ensure the backend is running on http://localhost:3001');
+        throw new Error(`Failed to connect to backend server. Please ensure the backend is running on ${BACKEND_API_URL}`);
       }
       
       throw new Error(errorMessage);
@@ -71,7 +71,7 @@ export const uploadFileToIPFS = async (file) => {
     
     // Provide more helpful error messages
     if (error.message.includes('Failed to fetch') || error.message.includes('NetworkError')) {
-      throw new Error('Cannot connect to backend server. Please ensure:\n1. Backend server is running on http://localhost:3001\n2. Check backend/.env file has PINATA_API_KEY and PINATA_SECRET_KEY\n3. Check browser console for CORS errors');
+      throw new Error(`Cannot connect to backend server at ${BACKEND_API_URL}. Please ensure:\n1. Backend server is running and accessible\n2. Check browser console for CORS errors`);
     }
     
     throw error;
@@ -101,7 +101,7 @@ export const uploadMetadataToIPFS = async (metadata) => {
       
       // Check if it's a network error
       if (!response.status) {
-        throw new Error('Failed to connect to backend server. Please ensure the backend is running on http://localhost:3001');
+        throw new Error(`Failed to connect to backend server. Please ensure the backend is running on ${BACKEND_API_URL}`);
       }
       
       throw new Error(errorMessage);
@@ -115,7 +115,7 @@ export const uploadMetadataToIPFS = async (metadata) => {
     
     // Provide more helpful error messages
     if (error.message.includes('Failed to fetch') || error.message.includes('NetworkError')) {
-      throw new Error('Cannot connect to backend server. Please ensure:\n1. Backend server is running on http://localhost:3001\n2. Check backend/.env file has PINATA_API_KEY and PINATA_SECRET_KEY\n3. Check browser console for CORS errors');
+      throw new Error(`Cannot connect to backend server at ${BACKEND_API_URL}. Please ensure:\n1. Backend server is running and accessible\n2. Check browser console for CORS errors`);
     }
     
     throw error;
