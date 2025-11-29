@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import Web3 from 'web3';
-import { formatTokenAmount, createDiplomaMetadata, parseTokenAmount, compareWeiAmounts } from '../utils/contractHelpers';
+import { formatTokenAmount, createDiplomaMetadata, compareWeiAmounts } from '../utils/contractHelpers';
 import { uploadFileToIPFS, uploadMetadataToIPFS, checkBackendHealth } from '../services/ipfsService';
 import { getEtherscanUrl, BACKEND_API_URL } from '../utils/constants';
 

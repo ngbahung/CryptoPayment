@@ -165,28 +165,30 @@ export const batchFetchMetadata = async (uris, onProgress = null, batchSize = 5)
   if (!uris || uris.length === 0) return [];
   
   const results = new Array(uris.length);
-  let completed = 0;
+  const progressTracker = { completed: 0 };
+  
+  // Helper function to fetch single URI with progress tracking
+  const fetchWithProgress = async (uri, index) => {
+    try {
+      const metadata = await fetchMetadataWithCache(uri);
+      results[index] = metadata;
+    } catch (err) {
+      console.error(`Error fetching metadata for ${uri}:`, err);
+      results[index] = null;
+    }
+    
+    progressTracker.completed++;
+    if (onProgress) {
+      onProgress(progressTracker.completed, uris.length);
+    }
+  };
   
   // Process URIs in batches to avoid overwhelming the network
   for (let i = 0; i < uris.length; i += batchSize) {
     const batch = uris.slice(i, Math.min(i + batchSize, uris.length));
-    
-    const batchPromises = batch.map(async (uri, batchIndex) => {
-      const index = i + batchIndex;
-      try {
-        const metadata = await fetchMetadataWithCache(uri);
-        results[index] = metadata;
-      } catch (err) {
-        console.error(`Error fetching metadata for ${uri}:`, err);
-        results[index] = null;
-      }
-      
-      completed++;
-      if (onProgress) {
-        onProgress(completed, uris.length);
-      }
-    }); // eslint-disable-line no-loop-func
-    
+    const batchPromises = batch.map((uri, batchIndex) => 
+      fetchWithProgress(uri, i + batchIndex)
+    );
     await Promise.all(batchPromises);
   }
   

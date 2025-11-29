@@ -20,7 +20,6 @@ const BatchIssueDiploma = ({
   const [currentStep, setCurrentStep] = useState('');
   const [progress, setProgress] = useState({ current: 0, total: 0 });
   const [txHash, setTxHash] = useState('');
-  const [tokenIds, setTokenIds] = useState([]);
   const [issuedDiplomas, setIssuedDiplomas] = useState([]); // Store diploma details with token IDs
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -128,7 +127,6 @@ const BatchIssueDiploma = ({
     setSuccess('');
     setTemplateFile(null);
     setIssuedDiplomas([]);
-    setTokenIds([]);
     setTxHash('');
     
     // Reset file inputs
@@ -168,7 +166,6 @@ const BatchIssueDiploma = ({
     setError('');
     setSuccess('');
     setTxHash('');
-    setTokenIds([]);
     setProgress({ current: 0, total: totalCount });
 
     try {
@@ -227,7 +224,6 @@ const BatchIssueDiploma = ({
       const result = await batchIssueDiploma(recipients, metadataURIs, graduationYears, majorCodes, studentIds);
       
       setTxHash(result.receipt.hash);
-      setTokenIds(result.tokenIds || []);
       
       // Map token IDs with diploma details
       const issuedDetails = diplomaData.map((diploma, index) => ({

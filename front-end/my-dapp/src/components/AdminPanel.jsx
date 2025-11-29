@@ -51,7 +51,6 @@ const AdminPanel = ({
   // Batch token distribution state
   const [csvData, setCsvData] = useState([]);
   const [csvErrors, setCsvErrors] = useState([]);
-  const [csvFile, setCsvFile] = useState(null);
   const [defaultTokenAmount, setDefaultTokenAmount] = useState('');
   const [batchProgress, setBatchProgress] = useState(0);
   const [currentBatchIndex, setCurrentBatchIndex] = useState(0);
@@ -264,7 +263,6 @@ const AdminPanel = ({
         setCsvData([]);
       } else {
         setCsvData(data);
-        setCsvFile(file);
         setSuccess(`Successfully loaded ${data.length} student(s) from CSV`);
         setTimeout(() => setSuccess(''), 3000);
       }
@@ -282,7 +280,6 @@ const AdminPanel = ({
   const handleClearCSV = () => {
     setCsvData([]);
     setCsvErrors([]);
-    setCsvFile(null);
     setDefaultTokenAmount('');
     setBatchProgress(0);
     setBatchStatus('idle');
