@@ -15,12 +15,21 @@ const app = express();
 // CORS configuration
 const corsOptions = {
   origin: function (origin, callback) {
-    // Allow requests with no origin (like mobile apps or curl requests)
-    if (!origin) return callback(null, true);
+    // Allow requests with no origin (like mobile apps, curl requests, or internal health checks)
+    if (!origin) {
+      console.log('✅ Request allowed: No origin header (internal/health check)');
+      return callback(null, true);
+    }
+
+    // Log the origin for debugging
+    console.log(`🔍 Checking origin: ${origin}`);
+    console.log(`📋 Allowed origins: ${config.allowedOrigins.join(', ')}`);
 
     if (config.allowedOrigins.includes(origin) || config.allowedOrigins.includes('*')) {
+      console.log(`✅ Origin allowed: ${origin}`);
       callback(null, true);
     } else {
+      console.log(`❌ Origin rejected: ${origin}`);
       callback(new Error('Not allowed by CORS'));
     }
   },
