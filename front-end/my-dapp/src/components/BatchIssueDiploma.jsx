@@ -104,6 +104,9 @@ const BatchIssueDiploma = ({
         institution: '',
         diplomaId: '',
         issueDate: new Date().toISOString().split('T')[0],
+        graduationYear: new Date().getFullYear(),
+        majorCode: '',
+        studentId: '',
       }
     ]);
   };
@@ -217,7 +220,11 @@ const BatchIssueDiploma = ({
       // Step 5: Batch issue diplomas on blockchain
       setCurrentStep('Issuing diplomas on blockchain...');
       const recipients = diplomaData.map(d => d.recipientAddress);
-      const result = await batchIssueDiploma(recipients, metadataURIs);
+      const graduationYears = diplomaData.map(d => parseInt(d.graduationYear));
+      const majorCodes = diplomaData.map(d => parseInt(d.majorCode));
+      const studentIds = diplomaData.map(d => parseInt(d.studentId));
+      
+      const result = await batchIssueDiploma(recipients, metadataURIs, graduationYears, majorCodes, studentIds);
       
       setTxHash(result.receipt.hash);
       setTokenIds(result.tokenIds || []);

@@ -46,7 +46,7 @@ export const parseCSVText = (text) => {
   
   // Parse header
   const headers = parseCSVLine(lines[0]);
-  const expectedHeaders = ['recipientAddress', 'studentName', 'courseName', 'institution', 'diplomaId', 'issueDate'];
+  const expectedHeaders = ['recipientAddress', 'studentName', 'courseName', 'institution', 'diplomaId', 'issueDate', 'graduationYear', 'majorCode', 'studentId'];
   
   // Validate headers (case-insensitive)
   const normalizedHeaders = headers.map(h => h.trim().toLowerCase());
@@ -111,6 +111,9 @@ export const parseCSVText = (text) => {
       institution: values[headerMap['institution']]?.trim() || '',
       diplomaId: values[headerMap['diplomaId']]?.trim() || '',
       issueDate,
+      graduationYear: values[headerMap['graduationYear']]?.trim() || '',
+      majorCode: values[headerMap['majorCode']]?.trim() || '',
+      studentId: values[headerMap['studentId']]?.trim() || '',
       rowNumber
     };
     
@@ -213,6 +216,36 @@ const validateDiplomaRow = (row) => {
     }
   }
   
+  // Validate graduation year
+  if (!row.graduationYear) {
+    errors.push('Missing graduation year');
+  } else {
+    const year = parseInt(row.graduationYear);
+    if (isNaN(year) || year < 2000 || year > 9999) {
+      errors.push(`Invalid graduation year: ${row.graduationYear} (must be 2000-9999)`);
+    }
+  }
+  
+  // Validate major code
+  if (!row.majorCode && row.majorCode !== '0') {
+    errors.push('Missing major code');
+  } else {
+    const code = parseInt(row.majorCode);
+    if (isNaN(code) || code < 0 || code > 99) {
+      errors.push(`Invalid major code: ${row.majorCode} (must be 0-99)`);
+    }
+  }
+  
+  // Validate student ID
+  if (!row.studentId && row.studentId !== '0') {
+    errors.push('Missing student ID');
+  } else {
+    const id = parseInt(row.studentId);
+    if (isNaN(id) || id < 0 || id > 9999) {
+      errors.push(`Invalid student ID: ${row.studentId} (must be 0-9999)`);
+    }
+  }
+  
   return errors;
 };
 
@@ -221,14 +254,17 @@ const validateDiplomaRow = (row) => {
  * @returns {string} - CSV template content
  */
 export const generateCSVTemplate = () => {
-  const headers = ['recipientAddress', 'studentName', 'courseName', 'institution', 'diplomaId', 'issueDate'];
+  const headers = ['recipientAddress', 'studentName', 'courseName', 'institution', 'diplomaId', 'issueDate', 'graduationYear', 'majorCode', 'studentId'];
   const sampleRow1 = [
     '0x1234567890123456789012345678901234567890',
     'John Doe',
     'Bachelor of Computer Science',
     'University of Technology',
     'CERT-2025-001',
-    '2025-06-15'
+    '2025-06-15',
+    '2025',
+    '14',
+    '59'
   ];
   const sampleRow2 = [
     '0x0987654321098765432109876543210987654321',
@@ -236,7 +272,10 @@ export const generateCSVTemplate = () => {
     'Master of Business Administration',
     'Business School International',
     'CERT-2025-002',
-    '2025-06-15'
+    '2025-06-15',
+    '2025',
+    '15',
+    '60'
   ];
   
   return [

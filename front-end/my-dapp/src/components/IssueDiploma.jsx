@@ -21,6 +21,9 @@ const IssueDiploma = ({
     institution: '',
     diplomaId: '',
     issueDate: new Date().toISOString().split('T')[0],
+    graduationYear: new Date().getFullYear(),
+    majorCode: '',
+    studentId: '',
   });
   const [diplomaFile, setDiplomaFile] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -207,7 +210,13 @@ const IssueDiploma = ({
 
       // Step 4: Issue diploma on blockchain
       setCurrentStep('Issuing diploma on blockchain...');
-      const result = await issueDiploma(formData.recipientAddress, metadataUri);
+      const result = await issueDiploma(
+        formData.recipientAddress, 
+        metadataUri,
+        parseInt(formData.graduationYear),
+        parseInt(formData.majorCode),
+        parseInt(formData.studentId)
+      );
       
       setTxHash(result.receipt.hash);
       setTokenId(result.tokenId ? result.tokenId.toString() : 'N/A');
@@ -221,6 +230,9 @@ const IssueDiploma = ({
         institution: '',
         diplomaId: '',
         issueDate: new Date().toISOString().split('T')[0],
+        graduationYear: new Date().getFullYear(),
+        majorCode: '',
+        studentId: '',
       });
       setDiplomaFile(null);
       
@@ -456,6 +468,70 @@ const IssueDiploma = ({
             disabled={loading}
           />
         </div>
+
+        <div className="form-section-title">
+          <h3>Token ID Configuration</h3>
+          <p className="section-hint">Token ID Format: YYYYMMSSSS (e.g., 2025140059 = Year 2025, Major 14, Student 0059)</p>
+        </div>
+
+        <div className="form-row">
+          <div className="form-group">
+            <label htmlFor="graduationYear">Graduation Year * (YYYY)</label>
+            <input
+              type="number"
+              id="graduationYear"
+              name="graduationYear"
+              value={formData.graduationYear}
+              onChange={handleInputChange}
+              placeholder="2025"
+              min="2000"
+              max="9999"
+              required
+              disabled={loading}
+            />
+            <small className="form-hint">4-digit year (2000-9999)</small>
+          </div>
+
+          <div className="form-group">
+            <label htmlFor="majorCode">Major/Department Code * (MM)</label>
+            <input
+              type="number"
+              id="majorCode"
+              name="majorCode"
+              value={formData.majorCode}
+              onChange={handleInputChange}
+              placeholder="14"
+              min="0"
+              max="99"
+              required
+              disabled={loading}
+            />
+            <small className="form-hint">2-digit code (00-99, e.g., 14 for IT)</small>
+          </div>
+
+          <div className="form-group">
+            <label htmlFor="studentId">Student ID * (SSSS)</label>
+            <input
+              type="number"
+              id="studentId"
+              name="studentId"
+              value={formData.studentId}
+              onChange={handleInputChange}
+              placeholder="59"
+              min="0"
+              max="9999"
+              required
+              disabled={loading}
+            />
+            <small className="form-hint">4-digit ID (0000-9999)</small>
+          </div>
+        </div>
+
+        {formData.graduationYear && formData.majorCode && formData.studentId && (
+          <div className="token-id-preview">
+            <strong>Generated Token ID:</strong> {parseInt(formData.graduationYear) * 1000000 + parseInt(formData.majorCode || 0) * 10000 + parseInt(formData.studentId || 0)}
+          </div>
+        )}
 
         <div className="form-group">
           <label htmlFor="diplomaFile">Diploma File (PDF/Image - Optional)</label>
