@@ -320,15 +320,55 @@ Error logs include:
 
 ## 🚢 Production Deployment
 
+### Quick Deploy to Render (Recommended)
+
+**📖 For detailed deployment guide, see [DEPLOY.md](./DEPLOY.md)**
+
+**✅ For pre-deployment testing, see [PREDEPLOYMENT_TEST.md](./PREDEPLOYMENT_TEST.md)**
+
+**📋 For step-by-step checklist, see [DEPLOYMENT_CHECKLIST.md](./DEPLOYMENT_CHECKLIST.md)**
+
+**📊 For monitoring guide, see [MONITORING.md](./MONITORING.md)**
+
+#### Quick Steps:
+
+1. **Push code to GitHub**
+   ```bash
+   git add .
+   git commit -m "Ready for deployment"
+   git push
+   ```
+
+2. **Create new Web Service on Render**
+   - Go to https://dashboard.render.com/
+   - New → Web Service
+   - Connect your GitHub repo
+   - Select `backend` as root directory
+
+3. **Configure:**
+   - **Build Command**: `npm install`
+   - **Start Command**: `npm start`
+   - **Add Environment Variables:**
+     ```
+     NODE_ENV=production
+     PINATA_API_KEY=your_key
+     PINATA_SECRET_KEY=your_secret
+     PORT=10000
+     ALLOWED_ORIGINS=https://your-frontend-domain.com
+     MAX_FILE_SIZE=10485760
+     ```
+
+4. **Deploy** and wait for build to complete!
+
 ### Environment Variables
 
 Update `.env` for production:
 
 ```env
-PORT=3001
+NODE_ENV=production
+PORT=10000
 ALLOWED_ORIGINS=https://yourdomain.com
 MAX_FILE_SIZE=10485760
-NODE_ENV=production
 ```
 
 ### Using PM2 (Process Manager)

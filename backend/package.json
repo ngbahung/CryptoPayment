@@ -3,10 +3,15 @@
   "version": "1.0.0",
   "description": "Backend API for IPFS uploads for Diploma DApp",
   "main": "src/index.js",
+  "engines": {
+    "node": ">=18.0.0",
+    "npm": ">=9.0.0"
+  },
   "scripts": {
     "start": "node src/index.js",
     "dev": "nodemon src/index.js",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "postinstall": "echo 'Installation complete! 🎉'"
   },
   "keywords": [
     "ipfs",

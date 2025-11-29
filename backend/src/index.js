@@ -77,12 +77,12 @@ const startServer = async () => {
     }
 
     // Start listening
-    const server = app.listen(config.port, () => {
+    const server = app.listen(config.port, '0.0.0.0', () => {
       console.log('\n========================================');
       console.log('🚀 Diploma DApp IPFS API Server');
       console.log('========================================');
-      console.log(`📡 Server running on port ${config.port}`);
-      console.log(`🌐 API URL: http://localhost:${config.port}`);
+      console.log(`📡 Environment: ${config.nodeEnv}`);
+      console.log(`🌐 Server running on port ${config.port}`);
       console.log(`🔗 Allowed origins: ${config.allowedOrigins.join(', ')}`);
       console.log(`📦 Max file size: ${config.maxFileSize / (1024 * 1024)}MB`);
       console.log(`⏱️  Rate limit: ${config.rateLimit.max} requests per ${config.rateLimit.windowMs / 60000} minutes`);

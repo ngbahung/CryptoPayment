@@ -1,6 +1,12 @@
 require('dotenv').config();
 
+const isProduction = process.env.NODE_ENV === 'production';
+
 const config = {
+  // Environment
+  nodeEnv: process.env.NODE_ENV || 'development',
+  isProduction,
+
   // Pinata API credentials
   pinata: {
     apiKey: process.env.PINATA_API_KEY,
@@ -8,7 +14,7 @@ const config = {
   },
 
   // Server configuration
-  port: process.env.PORT || 3001,
+  port: parseInt(process.env.PORT) || 3001,
 
   // CORS configuration
   allowedOrigins: process.env.ALLOWED_ORIGINS 
@@ -21,7 +27,7 @@ const config = {
   // Rate limiting configuration
   rateLimit: {
     windowMs: 15 * 60 * 1000, // 15 minutes
-    max: 100, // Limit each IP to 100 requests per windowMs
+    max: isProduction ? 100 : 200, // Stricter in production
   },
 
   // Allowed file types
