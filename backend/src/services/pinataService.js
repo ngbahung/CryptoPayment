@@ -1,5 +1,6 @@
 const pinataSDK = require('@pinata/sdk');
 const { config } = require('../config/config');
+const { encryptMetadata } = require('./encryptionService');
 const fs = require('fs');
 const path = require('path');
 
@@ -68,12 +69,32 @@ const uploadFile = async (file, fileName) => {
  */
 const uploadJSON = async (metadata) => {
   try {
+    let dataToUpload = metadata;
+
+    // Encrypt metadata if encryption is enabled
+    if (config.encryption.enabled && config.encryption.key) {
+      try {
+        const encryptedData = encryptMetadata(metadata, config.encryption.key);
+        dataToUpload = {
+          encrypted: true,
+          data: encryptedData,
+        };
+        console.log('🔒 Metadata encrypted before upload');
+      } catch (encryptionError) {
+        console.warn('⚠️ Encryption failed, uploading unencrypted metadata:', encryptionError.message);
+        // Continue with unencrypted data if encryption fails
+      }
+    } else {
+      console.log('ℹ️ Metadata encryption is disabled or key not configured');
+    }
+
     const options = {
       pinataMetadata: {
         name: `diploma-metadata-${Date.now()}.json`,
         keyvalues: {
           type: 'diploma-metadata',
           uploadedAt: new Date().toISOString(),
+          encrypted: config.encryption.enabled && config.encryption.key ? 'true' : 'false',
         },
       },
       pinataOptions: {
@@ -81,7 +102,7 @@ const uploadJSON = async (metadata) => {
       },
     };
 
-    const result = await pinata.pinJSONToIPFS(metadata, options);
+    const result = await pinata.pinJSONToIPFS(dataToUpload, options);
 
     console.log(`✅ Metadata uploaded to IPFS: ${result.IpfsHash}`);
 

@@ -13,6 +13,12 @@ const config = {
     secretKey: process.env.PINATA_SECRET_KEY,
   },
 
+  // Encryption configuration
+  encryption: {
+    key: process.env.ENCRYPTION_KEY || process.env.METADATA_ENCRYPTION_KEY,
+    enabled: process.env.ENABLE_METADATA_ENCRYPTION !== 'false', // Default to true
+  },
+
   // Server configuration
   port: parseInt(process.env.PORT) || 3001,
 

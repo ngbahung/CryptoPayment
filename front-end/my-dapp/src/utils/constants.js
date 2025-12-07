@@ -22,6 +22,11 @@ export const CONTRACTS = {
 export const IPFS_GATEWAY = 'https://gateway.pinata.cloud/ipfs/';
 export const BACKEND_API_URL = process.env.REACT_APP_BACKEND_API_URL || 'http://localhost:3001/api';
 
+// Encryption Configuration
+// Note: In production, this should be securely managed (e.g., via backend API)
+// For now, we'll use an environment variable or fetch from backend
+export const ENCRYPTION_KEY = process.env.REACT_APP_ENCRYPTION_KEY || '';
+
 // UI Constants
 export const DIPLOMA_ISSUANCE_PRICE = '100'; // EDU tokens
 
