@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import Web3 from 'web3';
 import { formatTokenAmount, createDiplomaMetadata } from '../utils/contractHelpers';
 import { uploadFileToIPFS, uploadMetadataToIPFS } from '../services/ipfsService';
 import { parseCSV, downloadCSVTemplate, validateBatchData } from '../utils/csvParser';
@@ -24,33 +25,70 @@ const BatchIssueDiploma = ({
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [issuancePrice, setIssuancePrice] = useState('0');
-  const [balance, setBalance] = useState('0');
-  const [allowance, setAllowance] = useState('0');
   const [csvErrors, setCsvErrors] = useState([]);
   const [activeTab, setActiveTab] = useState('csv'); // 'csv' or 'manual'
+  const [recipientsData, setRecipientsData] = useState(new Map()); // Map of address -> {balance, allowance}
 
-  // Fetch price, balance, and allowance
+  // Fetch price
   useEffect(() => {
-    const fetchData = async () => {
+    const fetchPrice = async () => {
       if (!account || !isCorrectNetwork) return;
 
       try {
         const price = await getIssuancePrice();
         setIssuancePrice(formatTokenAmount(price));
-
-        const bal = await getEDUBalance(account);
-        setBalance(formatTokenAmount(bal));
-
-        const DiplomaManagerArtifact = require('../contracts/DiplomaManager.json');
-        const allow = await getAllowance(account, DiplomaManagerArtifact.address);
-        setAllowance(formatTokenAmount(allow));
       } catch (err) {
-        console.error('Error fetching data:', err);
+        console.error('Error fetching price:', err);
       }
     };
 
-    fetchData();
-  }, [account, getIssuancePrice, getEDUBalance, getAllowance, isCorrectNetwork]);
+    fetchPrice();
+  }, [account, getIssuancePrice, isCorrectNetwork]);
+
+  // Fetch balance and allowance for each unique recipient address
+  useEffect(() => {
+    const fetchRecipientsData = async () => {
+      if (!isCorrectNetwork || !getEDUBalance || !getAllowance || diplomaData.length === 0) {
+        setRecipientsData(new Map());
+        return;
+      }
+
+      const web3 = new Web3();
+      const DiplomaManagerArtifact = require('../contracts/DiplomaManager.json');
+
+      // Get unique recipient addresses
+      const uniqueAddresses = [...new Set(diplomaData.map(d => d.recipientAddress).filter(addr => {
+        return addr && web3.utils.isAddress(addr);
+      }))];
+
+      if (uniqueAddresses.length === 0) {
+        setRecipientsData(new Map());
+        return;
+      }
+
+      try {
+        const dataMap = new Map();
+        
+        for (const address of uniqueAddresses) {
+          const bal = await getEDUBalance(address);
+          const allow = await getAllowance(address, DiplomaManagerArtifact.address);
+          
+          dataMap.set(address.toLowerCase(), {
+            balance: formatTokenAmount(bal),
+            allowance: formatTokenAmount(allow)
+          });
+        }
+
+        setRecipientsData(dataMap);
+      } catch (err) {
+        console.error('Error fetching recipients data:', err);
+      }
+    };
+
+    // Debounce to avoid too many calls
+    const timer = setTimeout(fetchRecipientsData, 500);
+    return () => clearTimeout(timer);
+  }, [diplomaData, getEDUBalance, getAllowance, isCorrectNetwork]);
 
   const handleCSVUpload = async (e) => {
     const file = e.target.files[0];
@@ -147,18 +185,82 @@ const BatchIssueDiploma = ({
     }
 
     const totalCount = diplomaData.length;
-    const totalCost = parseFloat(issuancePrice) * totalCount;
-    const balanceFloat = parseFloat(balance);
-    const allowanceFloat = parseFloat(allowance);
+    const price = parseFloat(issuancePrice);
+    const web3 = new Web3();
 
-    // Check balance and allowance
-    if (balanceFloat < totalCost) {
-      setError(`Insufficient EDU balance. You need ${totalCost.toFixed(2)} EDU but have ${balanceFloat.toFixed(2)} EDU`);
+    // Check for duplicate token IDs in the batch
+    const tokenIdMap = new Map();
+    const duplicateTokenIds = [];
+    for (let i = 0; i < diplomaData.length; i++) {
+      const diploma = diplomaData[i];
+      const graduationYear = parseInt(diploma.graduationYear);
+      const majorCode = parseInt(diploma.majorCode);
+      const studentId = parseInt(diploma.studentId);
+      
+      // Generate token ID (same logic as smart contract)
+      const tokenId = (graduationYear * 1000000) + (majorCode * 10000) + studentId;
+      
+      if (tokenIdMap.has(tokenId)) {
+        duplicateTokenIds.push({
+          index: i + 1,
+          tokenId: tokenId,
+          studentName: diploma.studentName,
+          existingIndex: tokenIdMap.get(tokenId) + 1
+        });
+      } else {
+        tokenIdMap.set(tokenId, i);
+      }
+    }
+
+    if (duplicateTokenIds.length > 0) {
+      const duplicateList = duplicateTokenIds.map(d => 
+        `Row ${d.index} (${d.studentName}): Token ID ${d.tokenId} conflicts with Row ${d.existingIndex}`
+      ).join('\n');
+      setError(`Duplicate token IDs found in batch:\n${duplicateList}\n\nPlease ensure each diploma has unique graduationYear, majorCode, and studentId combination.`);
       return;
     }
 
-    if (allowanceFloat < totalCost) {
-      setError(`Insufficient allowance. Please approve at least ${totalCost.toFixed(2)} EDU tokens first.`);
+    // Check balance and allowance for EACH recipient (not issuer)
+    const recipientsWithIssues = [];
+    for (const diploma of diplomaData) {
+      if (!diploma.recipientAddress || !web3.utils.isAddress(diploma.recipientAddress)) {
+        recipientsWithIssues.push({
+          address: diploma.recipientAddress || 'Invalid',
+          issue: 'Invalid address'
+        });
+        continue;
+      }
+
+      const recipientData = recipientsData.get(diploma.recipientAddress.toLowerCase());
+      if (!recipientData) {
+        recipientsWithIssues.push({
+          address: diploma.recipientAddress,
+          issue: 'Balance/allowance data not loaded yet'
+        });
+        continue;
+      }
+
+      const recipientBalance = parseFloat(recipientData.balance);
+      const recipientAllowance = parseFloat(recipientData.allowance);
+
+      if (recipientBalance < price) {
+        recipientsWithIssues.push({
+          address: diploma.recipientAddress,
+          issue: `Insufficient balance: ${recipientBalance.toFixed(2)} EDU (need ${price.toFixed(2)} EDU)`
+        });
+      } else if (recipientAllowance < price) {
+        recipientsWithIssues.push({
+          address: diploma.recipientAddress,
+          issue: `Insufficient allowance: ${recipientAllowance.toFixed(2)} EDU (need ${price.toFixed(2)} EDU)`
+        });
+      }
+    }
+
+    if (recipientsWithIssues.length > 0) {
+      const issuesList = recipientsWithIssues.map(r => 
+        `${r.address.slice(0, 10)}...${r.address.slice(-8)}: ${r.issue}`
+      ).join('\n');
+      setError(`Some recipients have insufficient funds:\n${issuesList}`);
       return;
     }
 
@@ -223,16 +325,21 @@ const BatchIssueDiploma = ({
       
       const result = await batchIssueDiploma(recipients, metadataURIs, graduationYears, majorCodes, studentIds);
       
-      setTxHash(result.receipt.hash);
+      console.log('Batch issue result:', result);
+      console.log('Token IDs received:', result.tokenIds);
+      
+      setTxHash(result.receipt.transactionHash || result.receipt.hash);
       
       // Map token IDs with diploma details
       const issuedDetails = diplomaData.map((diploma, index) => ({
-        tokenId: result.tokenIds[index],
+        tokenId: result.tokenIds[index] || 'N/A',
         diplomaId: diploma.diplomaId,
         studentName: diploma.studentName,
         courseName: diploma.courseName,
         recipient: diploma.recipientAddress
       }));
+      
+      console.log('Issued diplomas details:', issuedDetails);
       setIssuedDiplomas(issuedDetails);
       
       const successMsg = `Successfully issued ${totalCount} diploma(s)!`;
@@ -251,7 +358,27 @@ const BatchIssueDiploma = ({
 
     } catch (err) {
       console.error('Error in batch issuance:', err);
-      setError(err.message || 'Failed to issue diplomas');
+      
+      // Extract error message
+      let errorMessage = err.message || 'Failed to issue diplomas';
+      
+      // If it's an enhanced error from useContract, use the detailed message
+      if (err.originalError) {
+        errorMessage = err.message; // Already has detailed message
+      } else if (err.receipt && (err.receipt.status === '0x0' || err.receipt.status === 0)) {
+        // Transaction reverted - try to get more details
+        if (err.reason) {
+          errorMessage = `Transaction reverted: ${err.reason}`;
+        } else {
+          errorMessage = 'Transaction was reverted. This usually means:';
+          errorMessage += '\n- One or more recipients have insufficient balance/allowance';
+          errorMessage += '\n- One or more token IDs already exist (duplicate)';
+          errorMessage += '\n- Invalid recipient address or empty metadata URI';
+          errorMessage += '\n\nCheck the console for more details.';
+        }
+      }
+      
+      setError(errorMessage);
     } finally {
       setLoading(false);
       setCurrentStep('');
@@ -291,9 +418,24 @@ const BatchIssueDiploma = ({
     );
   }
 
-  const totalCost = parseFloat(issuancePrice) * diplomaData.length;
-  const hasSufficientBalance = parseFloat(balance) >= totalCost;
-  const hasSufficientAllowance = parseFloat(allowance) >= totalCost;
+  // Check if all recipients have sufficient balance and allowance
+  const web3 = new Web3();
+  
+  const recipientsWithIssues = diplomaData.filter(diploma => {
+    if (!diploma.recipientAddress || !web3.utils.isAddress(diploma.recipientAddress)) return false;
+    
+    const recipientData = recipientsData.get(diploma.recipientAddress.toLowerCase());
+    if (!recipientData) return true; // No data yet, consider as issue
+    
+    const balance = parseFloat(recipientData.balance);
+    const allowance = parseFloat(recipientData.allowance);
+    const price = parseFloat(issuancePrice);
+    
+    return balance < price || allowance < price;
+  });
+
+  const hasSufficientBalance = recipientsWithIssues.length === 0 && diplomaData.length > 0;
+  const hasSufficientAllowance = recipientsWithIssues.length === 0 && diplomaData.length > 0;
 
   return (
     <div className="batch-issue-diploma">
@@ -315,22 +457,18 @@ const BatchIssueDiploma = ({
           <span className="label">Diplomas to Issue:</span>
           <span className="value">{diplomaData.length}</span>
         </div>
-        <div className="info-row">
-          <span className="label">Total Cost:</span>
-          <span className="value highlight">{totalCost.toFixed(2)} EDU</span>
-        </div>
-        <div className="info-row">
-          <span className="label">Your Balance:</span>
-          <span className={`value ${hasSufficientBalance ? 'sufficient' : 'insufficient'}`}>
-            {parseFloat(balance).toFixed(2)} EDU
-          </span>
-        </div>
-        <div className="info-row">
-          <span className="label">Your Allowance:</span>
-          <span className={`value ${hasSufficientAllowance ? 'sufficient' : 'insufficient'}`}>
-            {parseFloat(allowance).toFixed(2)} EDU
-          </span>
-        </div>
+        {recipientsWithIssues.length > 0 && (
+          <div className="info-row warning">
+            <span className="label">⚠️ Recipients with Insufficient Funds:</span>
+            <span className="value insufficient">{recipientsWithIssues.length}</span>
+          </div>
+        )}
+        {diplomaData.length > 0 && recipientsWithIssues.length === 0 && (
+          <div className="info-row success">
+            <span className="label">✓ All Recipients Ready:</span>
+            <span className="value sufficient">All have sufficient balance & allowance</span>
+          </div>
+        )}
       </div>
 
       {/* Tab Navigation */}
@@ -441,24 +579,49 @@ const BatchIssueDiploma = ({
           </div>
           
           <div className="diploma-table">
-            <table>
+            <table style={{ width: '100%', minWidth: '1600px', tableLayout: 'auto' }}>
               <thead>
                 <tr>
                   <th>#</th>
                   <th>Recipient Address</th>
+                  <th>Balance</th>
+                  <th>Allowance</th>
                   <th>Student Name</th>
                   <th>Course</th>
                   <th>Institution</th>
                   <th>Diploma ID</th>
                   <th>Issue Date</th>
+                  <th>Grad Year</th>
+                  <th>Major Code</th>
+                  <th>Student ID</th>
+                  <th>Token ID</th>
                   <th>Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {diplomaData.map((diploma, index) => (
-                  <tr key={index}>
-                    <td>{index + 1}</td>
-                    <td>
+                {diplomaData.map((diploma, index) => {
+                  const recipientData = diploma.recipientAddress && web3.utils.isAddress(diploma.recipientAddress)
+                    ? recipientsData.get(diploma.recipientAddress.toLowerCase())
+                    : null;
+                  
+                  const recipientBalance = recipientData ? parseFloat(recipientData.balance) : 0;
+                  const recipientAllowance = recipientData ? parseFloat(recipientData.allowance) : 0;
+                  const price = parseFloat(issuancePrice);
+                  const hasBalance = recipientBalance >= price;
+                  const hasAllowance = recipientAllowance >= price;
+                  
+                  // Calculate token ID (same logic as smart contract)
+                  const graduationYear = parseInt(diploma.graduationYear) || 0;
+                  const majorCode = parseInt(diploma.majorCode) || 0;
+                  const studentId = parseInt(diploma.studentId) || 0;
+                  const calculatedTokenId = graduationYear && majorCode !== undefined && studentId !== undefined
+                    ? (graduationYear * 1000000) + (majorCode * 10000) + studentId
+                    : 'N/A';
+
+                  return (
+                  <tr key={index} className={(!hasBalance || !hasAllowance) && recipientData ? 'warning-row' : ''}>
+                    <td style={{ padding: '12px', minWidth: '50px', textAlign: 'center' }}>{index + 1}</td>
+                    <td style={{ minWidth: '180px', padding: '12px' }}>
                       {activeTab === 'manual' ? (
                         <input
                           type="text"
@@ -466,12 +629,31 @@ const BatchIssueDiploma = ({
                           onChange={(e) => updateEntry(index, 'recipientAddress', e.target.value)}
                           placeholder="0x..."
                           disabled={loading}
+                          style={{ width: '100%', minWidth: '160px', padding: '8px' }}
                         />
                       ) : (
-                        <span className="address-cell">{diploma.recipientAddress}</span>
+                        <span className="address-cell" style={{ wordBreak: 'break-all', display: 'block', padding: '4px 0' }}>{diploma.recipientAddress}</span>
                       )}
                     </td>
-                    <td>
+                    <td style={{ padding: '12px', minWidth: '100px' }}>
+                      {recipientData ? (
+                        <span className={hasBalance ? 'sufficient' : 'insufficient'} style={{ display: 'block', padding: '4px 0' }}>
+                          {recipientBalance.toFixed(2)} EDU
+                        </span>
+                      ) : (
+                        <span className="text-muted" style={{ display: 'block', padding: '4px 0' }}>-</span>
+                      )}
+                    </td>
+                    <td style={{ padding: '12px', minWidth: '100px' }}>
+                      {recipientData ? (
+                        <span className={hasAllowance ? 'sufficient' : 'insufficient'} style={{ display: 'block', padding: '4px 0' }}>
+                          {recipientAllowance.toFixed(2)} EDU
+                        </span>
+                      ) : (
+                        <span className="text-muted" style={{ display: 'block', padding: '4px 0' }}>-</span>
+                      )}
+                    </td>
+                    <td style={{ minWidth: '150px', padding: '12px' }}>
                       {activeTab === 'manual' ? (
                         <input
                           type="text"
@@ -479,12 +661,13 @@ const BatchIssueDiploma = ({
                           onChange={(e) => updateEntry(index, 'studentName', e.target.value)}
                           placeholder="Student Name"
                           disabled={loading}
+                          style={{ width: '100%', minWidth: '130px', padding: '8px' }}
                         />
                       ) : (
-                        diploma.studentName
+                        <span style={{ wordBreak: 'break-word', display: 'block', padding: '4px 0' }}>{diploma.studentName}</span>
                       )}
                     </td>
-                    <td>
+                    <td style={{ minWidth: '180px', padding: '12px' }}>
                       {activeTab === 'manual' ? (
                         <input
                           type="text"
@@ -492,12 +675,13 @@ const BatchIssueDiploma = ({
                           onChange={(e) => updateEntry(index, 'courseName', e.target.value)}
                           placeholder="Course Name"
                           disabled={loading}
+                          style={{ width: '100%', minWidth: '160px', padding: '8px' }}
                         />
                       ) : (
-                        diploma.courseName
+                        <span style={{ wordBreak: 'break-word', display: 'block', padding: '4px 0' }}>{diploma.courseName}</span>
                       )}
                     </td>
-                    <td>
+                    <td style={{ minWidth: '180px', padding: '12px' }}>
                       {activeTab === 'manual' ? (
                         <input
                           type="text"
@@ -505,12 +689,13 @@ const BatchIssueDiploma = ({
                           onChange={(e) => updateEntry(index, 'institution', e.target.value)}
                           placeholder="Institution"
                           disabled={loading}
+                          style={{ width: '100%', minWidth: '160px', padding: '8px' }}
                         />
                       ) : (
-                        diploma.institution
+                        <span style={{ wordBreak: 'break-word', display: 'block', padding: '4px 0' }}>{diploma.institution}</span>
                       )}
                     </td>
-                    <td>
+                    <td style={{ minWidth: '140px', padding: '12px' }}>
                       {activeTab === 'manual' ? (
                         <input
                           type="text"
@@ -518,24 +703,79 @@ const BatchIssueDiploma = ({
                           onChange={(e) => updateEntry(index, 'diplomaId', e.target.value)}
                           placeholder="Diploma ID"
                           disabled={loading}
+                          style={{ width: '100%', minWidth: '120px', padding: '8px' }}
                         />
                       ) : (
-                        diploma.diplomaId
+                        <span style={{ wordBreak: 'break-word', display: 'block', padding: '4px 0' }}>{diploma.diplomaId}</span>
                       )}
                     </td>
-                    <td>
+                    <td style={{ minWidth: '140px', padding: '12px' }}>
                       {activeTab === 'manual' ? (
                         <input
                           type="date"
                           value={diploma.issueDate}
                           onChange={(e) => updateEntry(index, 'issueDate', e.target.value)}
                           disabled={loading}
+                          style={{ width: '100%', minWidth: '120px', padding: '8px' }}
                         />
                       ) : (
-                        diploma.issueDate
+                        <span style={{ display: 'block', padding: '4px 0' }}>{diploma.issueDate}</span>
                       )}
                     </td>
-                    <td>
+                    <td style={{ padding: '12px', minWidth: '100px' }}>
+                      {activeTab === 'manual' ? (
+                        <input
+                          type="number"
+                          value={diploma.graduationYear}
+                          onChange={(e) => updateEntry(index, 'graduationYear', e.target.value)}
+                          placeholder="2025"
+                          min="2000"
+                          max="9999"
+                          disabled={loading}
+                          style={{ width: '100%', minWidth: '90px', padding: '8px' }}
+                        />
+                      ) : (
+                        <span style={{ display: 'block', padding: '4px 0' }}>{diploma.graduationYear || '-'}</span>
+                      )}
+                    </td>
+                    <td style={{ padding: '12px', minWidth: '90px' }}>
+                      {activeTab === 'manual' ? (
+                        <input
+                          type="number"
+                          value={diploma.majorCode}
+                          onChange={(e) => updateEntry(index, 'majorCode', e.target.value)}
+                          placeholder="14"
+                          min="0"
+                          max="99"
+                          disabled={loading}
+                          style={{ width: '100%', minWidth: '80px', padding: '8px' }}
+                        />
+                      ) : (
+                        <span style={{ display: 'block', padding: '4px 0' }}>{diploma.majorCode || '-'}</span>
+                      )}
+                    </td>
+                    <td style={{ padding: '12px', minWidth: '100px' }}>
+                      {activeTab === 'manual' ? (
+                        <input
+                          type="number"
+                          value={diploma.studentId}
+                          onChange={(e) => updateEntry(index, 'studentId', e.target.value)}
+                          placeholder="59"
+                          min="0"
+                          max="9999"
+                          disabled={loading}
+                          style={{ width: '100%', minWidth: '90px', padding: '8px' }}
+                        />
+                      ) : (
+                        <span style={{ display: 'block', padding: '4px 0' }}>{diploma.studentId || '-'}</span>
+                      )}
+                    </td>
+                    <td style={{ padding: '12px', minWidth: '120px' }}>
+                      <span className="token-id-display" style={{ display: 'block', padding: '4px 0' }} title={`Format: YYYYMMSSSS = ${graduationYear}${String(majorCode).padStart(2, '0')}${String(studentId).padStart(4, '0')}`}>
+                        {calculatedTokenId !== 'N/A' ? calculatedTokenId : '-'}
+                      </span>
+                    </td>
+                    <td style={{ padding: '12px', minWidth: '80px', textAlign: 'center' }}>
                       <button
                         type="button"
                         className="btn-icon btn-danger"
@@ -547,7 +787,8 @@ const BatchIssueDiploma = ({
                       </button>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -601,7 +842,7 @@ const BatchIssueDiploma = ({
                   <tbody>
                     {issuedDiplomas.map((diploma, index) => (
                       <tr key={index}>
-                        <td><strong>#{diploma.tokenId}</strong></td>
+                        <td><strong>#{diploma.tokenId !== 'N/A' ? diploma.tokenId : 'Processing...'}</strong></td>
                         <td>{diploma.diplomaId}</td>
                         <td>{diploma.studentName}</td>
                         <td>{diploma.courseName}</td>
