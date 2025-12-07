@@ -52,15 +52,26 @@ const deriveKey = async (password, salt) => {
 export const decryptMetadata = async (encryptedData, encryptionKey) => {
   try {
     if (!encryptionKey) {
-      throw new Error('Encryption key is required');
+      throw new Error('Encryption key is required. Please set REACT_APP_ENCRYPTION_KEY environment variable.');
     }
 
     if (!encryptedData || typeof encryptedData !== 'string') {
-      throw new Error('Invalid encrypted data');
+      throw new Error('Invalid encrypted data: expected a base64 string');
     }
 
     // Decode base64
-    const combined = Uint8Array.from(atob(encryptedData), c => c.charCodeAt(0));
+    let combined;
+    try {
+      combined = Uint8Array.from(atob(encryptedData), c => c.charCodeAt(0));
+    } catch (base64Error) {
+      throw new Error(`Invalid base64 data: ${base64Error.message}`);
+    }
+
+    // Validate minimum length
+    const minLength = SALT_LENGTH + IV_LENGTH + TAG_LENGTH;
+    if (combined.length < minLength) {
+      throw new Error(`Encrypted data too short: expected at least ${minLength} bytes, got ${combined.length}`);
+    }
 
     // Extract components
     const salt = combined.slice(0, SALT_LENGTH);
@@ -70,6 +81,10 @@ export const decryptMetadata = async (encryptedData, encryptionKey) => {
       SALT_LENGTH + IV_LENGTH + TAG_LENGTH
     );
     const encrypted = combined.slice(SALT_LENGTH + IV_LENGTH + TAG_LENGTH);
+
+    if (encrypted.length === 0) {
+      throw new Error('No encrypted data found after extracting salt, IV, and tag');
+    }
 
     // Derive key from encryption key and salt
     const key = await deriveKey(encryptionKey, salt);
@@ -95,6 +110,12 @@ export const decryptMetadata = async (encryptedData, encryptionKey) => {
     return JSON.parse(decryptedText);
   } catch (error) {
     console.error('❌ Error decrypting metadata:', error);
+    
+    // Provide more specific error messages
+    if (error.name === 'OperationError' || error.message.includes('decrypt')) {
+      throw new Error(`Decryption failed: This usually means the encryption key is incorrect, or the data was encrypted with a different key/format. Please verify REACT_APP_ENCRYPTION_KEY matches the key used for encryption. Original error: ${error.message}`);
+    }
+    
     throw new Error(`Decryption failed: ${error.message}`);
   }
 };

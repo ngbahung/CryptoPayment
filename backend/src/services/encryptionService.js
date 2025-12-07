@@ -42,19 +42,21 @@ const encryptMetadata = (metadata, encryptionKey) => {
     // Create cipher
     const cipher = crypto.createCipheriv(ALGORITHM, key, iv);
 
-    // Encrypt
-    let encrypted = cipher.update(plaintext, 'utf8', 'base64');
-    encrypted += cipher.final('base64');
+    // Encrypt to raw bytes (not base64) to match frontend format
+    const encrypted = Buffer.concat([
+      cipher.update(plaintext, 'utf8'),
+      cipher.final(),
+    ]);
 
     // Get authentication tag
     const tag = cipher.getAuthTag();
 
-    // Combine salt + iv + tag + encrypted data
+    // Combine salt + iv + tag + encrypted data (all as raw bytes)
     const combined = Buffer.concat([
       salt,
       iv,
       tag,
-      Buffer.from(encrypted, 'base64'),
+      encrypted,
     ]);
 
     // Return as base64 string

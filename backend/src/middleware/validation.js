@@ -46,6 +46,7 @@ const validateFileUpload = (req, res, next) => {
 /**
  * Validate JSON metadata upload
  * Checks required fields and data structure
+ * Supports both encrypted (end-to-end) and unencrypted (legacy) metadata
  */
 const validateMetadata = (req, res, next) => {
   try {
@@ -59,6 +60,22 @@ const validateMetadata = (req, res, next) => {
       });
     }
 
+    // Check if metadata is encrypted (end-to-end encryption from client)
+    if (metadata.encrypted === true && typeof metadata.data === 'string') {
+      // Encrypted metadata structure: { encrypted: true, data: "base64string" }
+      // Validate encrypted data structure
+      if (!metadata.data || metadata.data.length === 0) {
+        return res.status(400).json({
+          success: false,
+          error: 'Encrypted metadata data is empty',
+        });
+      }
+      // Encrypted metadata is valid, proceed
+      next();
+      return;
+    }
+
+    // Legacy mode: validate unencrypted metadata structure
     // Validate required fields based on diploma metadata structure
     const requiredFields = ['name', 'description'];
     const missingFields = requiredFields.filter(field => !metadata[field]);
