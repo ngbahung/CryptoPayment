@@ -1,4 +1,5 @@
-import { IPFS_GATEWAY, BACKEND_API_URL } from '../utils/constants';
+import { IPFS_GATEWAY, BACKEND_API_URL, ENCRYPTION_KEY } from '../utils/constants';
+import { decryptMetadata, isEncrypted } from './decryptionService';
 
 /**
  * Check if backend server is available
@@ -125,7 +126,7 @@ export const uploadMetadataToIPFS = async (metadata) => {
 /**
  * Fetch data from IPFS
  * @param {string} cid - IPFS CID
- * @returns {Promise<any>} Data from IPFS
+ * @returns {Promise<any>} Data from IPFS (decrypted if encrypted)
  */
 export const fetchFromIPFS = async (cid) => {
   try {
@@ -141,11 +142,40 @@ export const fetchFromIPFS = async (cid) => {
     
     // Try to parse as JSON, otherwise return as text
     const contentType = response.headers.get('content-type');
+    let data;
     if (contentType && contentType.includes('application/json')) {
-      return await response.json();
+      data = await response.json();
+    } else {
+      data = await response.text();
+      // Try to parse as JSON if it's a string
+      try {
+        data = JSON.parse(data);
+      } catch {
+        // Not JSON, return as text
+        return data;
+      }
     }
     
-    return await response.text();
+    // Check if data is encrypted and decrypt if needed
+    if (isEncrypted(data)) {
+      if (!ENCRYPTION_KEY) {
+        console.warn('⚠️ Encrypted metadata detected but ENCRYPTION_KEY is not set');
+        throw new Error('Metadata is encrypted but decryption key is not available. Please set REACT_APP_ENCRYPTION_KEY environment variable.');
+      }
+      
+      try {
+        console.log('🔓 Decrypting metadata from IPFS...');
+        const decrypted = await decryptMetadata(data.data, ENCRYPTION_KEY);
+        console.log('✅ Metadata decrypted successfully');
+        return decrypted;
+      } catch (decryptError) {
+        console.error('❌ Failed to decrypt metadata:', decryptError);
+        throw new Error(`Failed to decrypt metadata: ${decryptError.message}`);
+      }
+    }
+    
+    // Return unencrypted data as-is
+    return data;
   } catch (error) {
     console.error('Error fetching from IPFS:', error);
     throw error;

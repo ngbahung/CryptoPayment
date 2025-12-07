@@ -1,0 +1,9 @@
+# Backend API URL
+# For local development: http://localhost:3001/api
+# For production: https://your-backend-url.onrender.com/api
+REACT_APP_BACKEND_API_URL=http://localhost:3001/api
+
+# Encryption Key
+# MUST match ENCRYPTION_KEY in backend
+# Generate with: node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+REACT_APP_ENCRYPTION_KEY=

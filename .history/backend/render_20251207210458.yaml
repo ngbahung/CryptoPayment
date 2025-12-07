@@ -1,0 +1,21 @@
+# Render Blueprint Configuration
+# This file helps automate deployment on Render
+
+services:
+  - type: web
+    name: diploma-dapp-backend
+    env: node
+    buildCommand: cd backend && npm install
+    startCommand: cd backend && npm start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 10000
+      - key: ENABLE_METADATA_ENCRYPTION
+        value: true
+      # Note: Add these secrets in Render Dashboard:
+      # - PINATA_API_KEY
+      # - PINATA_SECRET_KEY
+      # - ENCRYPTION_KEY
+      # - ALLOWED_ORIGINS (update after frontend deployment)

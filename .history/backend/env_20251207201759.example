@@ -1,0 +1,24 @@
+# Pinata API Credentials
+# Get your API keys from https://app.pinata.cloud/keys
+PINATA_API_KEY=your_pinata_api_key_here
+PINATA_SECRET_KEY=your_pinata_secret_key_here
+
+# Server Configuration
+PORT=3001
+
+# CORS - Frontend URL
+ALLOWED_ORIGINS=http://localhost:3000
+
+# File Upload Configuration
+MAX_FILE_SIZE=10485760
+
+# Metadata Encryption Configuration
+# Generate a strong encryption key (32+ characters recommended)
+# You can use: openssl rand -base64 32
+# Or: node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+ENCRYPTION_KEY=your_encryption_key_here_minimum_32_characters
+
+# Enable/disable metadata encryption (default: true)
+# Set to 'false' to disable encryption
+ENABLE_METADATA_ENCRYPTION=true
+

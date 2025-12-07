@@ -76,6 +76,15 @@ backend/
 
    # File Upload Configuration (in bytes)
    MAX_FILE_SIZE=10485760
+
+   # Metadata Encryption Configuration
+   # Generate a strong encryption key (32+ characters recommended)
+   # You can use: openssl rand -base64 32
+   # Or: node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+   ENCRYPTION_KEY=your_encryption_key_here_minimum_32_characters
+
+   # Enable/disable metadata encryption (default: true)
+   ENABLE_METADATA_ENCRYPTION=true
    ```
 
    **Getting Pinata API Keys:**
@@ -241,6 +250,37 @@ console.log('Metadata CID:', data.cid);
 
 ## 🔒 Security Features
 
+### Metadata Encryption
+
+All metadata uploaded to IPFS is automatically encrypted using **AES-256-GCM** encryption before being stored. This ensures that sensitive diploma information remains confidential even if IPFS content is publicly accessible.
+
+**How it works:**
+1. Metadata is encrypted on the backend using a strong encryption key
+2. Encrypted data is stored on IPFS in a format: `{ encrypted: true, data: "encrypted_base64_string" }`
+3. When fetching metadata, the frontend automatically detects encryption and decrypts using the same key
+
+**Configuration:**
+- Set `ENCRYPTION_KEY` in your `.env` file (minimum 32 characters recommended)
+- Generate a secure key using:
+  ```bash
+  # Using OpenSSL
+  openssl rand -base64 32
+  
+  # Using Node.js
+  node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+  ```
+- Set `ENABLE_METADATA_ENCRYPTION=false` to disable encryption (not recommended for production)
+
+**Frontend Configuration:**
+- Set `REACT_APP_ENCRYPTION_KEY` in your frontend `.env` file with the same key
+- The frontend will automatically decrypt metadata when fetching from IPFS
+
+**Security Notes:**
+- ⚠️ **Never commit encryption keys to version control**
+- ⚠️ **Use different keys for development and production**
+- ⚠️ **Store production keys securely (e.g., environment variables, secret management services)**
+- ⚠️ **If you lose the encryption key, encrypted metadata cannot be recovered**
+
 ### Rate Limiting
 
 - **File uploads:** 100 requests per 15 minutes per IP
@@ -269,6 +309,108 @@ ALLOWED_ORIGINS=http://localhost:3000,https://yourdomain.com
 - Filename sanitization
 
 ## 🧪 Testing
+
+### Test Metadata Encryption
+
+**Option 1: Test encryption/decryption locally (without IPFS)**
+
+Test the encryption service directly:
+
+```bash
+cd backend
+node test-encryption.js
+```
+
+This will:
+- ✅ Test encryption of metadata
+- ✅ Test decryption of encrypted data
+- ✅ Verify data integrity
+- ✅ Test encryption detection
+- ✅ Test wrong key protection
+
+**Option 2: Test with actual IPFS upload**
+
+Test the full flow including IPFS upload:
+
+```bash
+cd backend
+node test-ipfs-encryption.js
+```
+
+This will:
+- ✅ Upload encrypted metadata to IPFS
+- ✅ Fetch metadata from IPFS
+- ✅ Verify encryption status
+- ✅ Decrypt and verify data integrity
+
+**Option 3: Test via API endpoint**
+
+1. **Start the backend server:**
+   ```bash
+   npm start
+   ```
+
+2. **Upload metadata via API:**
+   ```bash
+   curl -X POST http://localhost:3001/api/upload-metadata \
+     -H "Content-Type: application/json" \
+     -d '{
+       "name": "Test Diploma",
+       "description": "Test encryption",
+       "attributes": [
+         {"trait_type": "Recipient", "value": "John Doe"}
+       ]
+     }'
+   ```
+
+3. **Check the response** - it should return a CID:
+   ```json
+   {
+     "success": true,
+     "cid": "QmXxXxXx...",
+     "ipfsUrl": "ipfs://QmXxXxXx...",
+     "gatewayUrl": "https://gateway.pinata.cloud/ipfs/QmXxXxXx..."
+   }
+   ```
+
+4. **Fetch from IPFS gateway** to verify encryption:
+   ```bash
+   curl https://gateway.pinata.cloud/ipfs/QmXxXxXx...
+   ```
+
+   The response should look like:
+   ```json
+   {
+     "encrypted": true,
+     "data": "base64_encrypted_string_here..."
+   }
+   ```
+
+   If you see the original metadata structure instead, encryption is not working.
+
+**Option 4: Test via Frontend**
+
+1. **Set encryption key in frontend `.env`:**
+   ```env
+   REACT_APP_ENCRYPTION_KEY=your_encryption_key_here
+   ```
+
+2. **Start frontend:**
+   ```bash
+   cd front-end/my-dapp
+   npm start
+   ```
+
+3. **Issue a diploma** through the UI
+4. **Check browser console** for encryption/decryption logs:
+   - Look for: `🔒 Metadata encrypted before upload`
+   - Look for: `🔓 Decrypting metadata from IPFS...`
+   - Look for: `✅ Metadata decrypted successfully`
+
+5. **Verify in browser DevTools:**
+   - Open Network tab
+   - Find the IPFS gateway request
+   - Check response - should show `{"encrypted": true, "data": "..."}`
 
 ### Test with cURL
 
