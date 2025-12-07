@@ -1,16 +1,36 @@
 const express = require('express');
 const cors = require('cors');
 const morgan = require('morgan');
+const helmet = require('helmet');
+const compression = require('compression');
+const { v4: uuidv4 } = require('uuid');
 const { config, validateConfig } = require('./config/config');
 const { testAuthentication } = require('./services/pinataService');
 const { errorHandler, notFoundHandler } = require('./middleware/errorHandler');
 const uploadRoutes = require('./routes/upload');
+const { requestTimeout } = require('./middleware/timeout'); // Added timeout middleware
 
 // Validate configuration before starting
 validateConfig();
 
 // Initialize Express app
 const app = express();
+
+// Security headers
+app.use(helmet({
+  crossOriginResourcePolicy: { policy: 'cross-origin' },
+  contentSecurityPolicy: false, // Disable CSP for API
+}));
+
+// Compression middleware
+app.use(compression());
+
+// Request ID middleware (for tracking)
+app.use((req, res, next) => {
+  req.id = uuidv4();
+  res.setHeader('X-Request-ID', req.id);
+  next();
+});
 
 // CORS configuration
 const corsOptions = {
@@ -46,9 +66,24 @@ app.use(express.urlencoded({ extended: true, limit: '1mb' })); // URL-encoded bo
 
 // Request logging middleware
 app.use((req, res, next) => {
-  console.log(`📨 ${req.method} ${req.path} - ${req.ip}`);
+  console.log(`📨 [${req.id}] ${req.method} ${req.path} - ${req.ip}`);
   next();
 });
+
+// Response time tracking
+app.use((req, res, next) => {
+  const start = Date.now();
+  res.on('finish', () => {
+    const duration = Date.now() - start;
+    if (duration > 5000) { // Log slow requests
+      console.warn(`⚠️ [${req.id}] Slow request: ${req.method} ${req.path} took ${duration}ms`);
+    }
+  });
+  next();
+});
+
+// Request timeout middleware
+app.use(requestTimeout);
 
 // Mount routes
 app.use('/api', uploadRoutes);
