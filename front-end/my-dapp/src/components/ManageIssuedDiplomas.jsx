@@ -138,7 +138,15 @@ const ManageIssuedDiplomas = ({
     } finally {
       setLoading(false);
     }
+<<<<<<< Updated upstream
+<<<<<<< Updated upstream
   };
+=======
+  }, [account, isCorrectNetwork, diplomaManagerContract, web3]);
+>>>>>>> Stashed changes
+=======
+  }, [account, isCorrectNetwork, diplomaManagerContract, web3]);
+>>>>>>> Stashed changes
 
   useEffect(() => {
     if (isIssuer && isCorrectNetwork) {
