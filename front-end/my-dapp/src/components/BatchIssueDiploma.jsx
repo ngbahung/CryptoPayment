@@ -21,13 +21,10 @@ const BatchIssueDiploma = ({
   const [currentStep, setCurrentStep] = useState('');
   const [progress, setProgress] = useState({ current: 0, total: 0 });
   const [txHash, setTxHash] = useState('');
-  const [tokenIds, setTokenIds] = useState([]);
   const [issuedDiplomas, setIssuedDiplomas] = useState([]); // Store diploma details with token IDs
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [issuancePrice, setIssuancePrice] = useState('0');
-  const [balance, setBalance] = useState('0');
-  const [allowance, setAllowance] = useState('0');
   const [csvErrors, setCsvErrors] = useState([]);
   const [activeTab, setActiveTab] = useState('csv'); // 'csv' or 'manual'
   const [recipientsData, setRecipientsData] = useState(new Map()); // Map of address -> {balance, allowance}
@@ -168,7 +165,6 @@ const BatchIssueDiploma = ({
     setSuccess('');
     setTemplateFile(null);
     setIssuedDiplomas([]);
-    setTokenIds([]);
     setTxHash('');
     
     // Reset file inputs
@@ -272,7 +268,6 @@ const BatchIssueDiploma = ({
     setError('');
     setSuccess('');
     setTxHash('');
-    setTokenIds([]);
     setProgress({ current: 0, total: totalCount });
 
     try {
@@ -334,7 +329,6 @@ const BatchIssueDiploma = ({
       console.log('Token IDs received:', result.tokenIds);
       
       setTxHash(result.receipt.transactionHash || result.receipt.hash);
-      setTokenIds(result.tokenIds || []);
       
       // Map token IDs with diploma details
       const issuedDetails = diplomaData.map((diploma, index) => ({
@@ -585,7 +579,7 @@ const BatchIssueDiploma = ({
           </div>
           
           <div className="diploma-table">
-            <table>
+            <table style={{ width: '100%', minWidth: '1600px', tableLayout: 'auto' }}>
               <thead>
                 <tr>
                   <th>#</th>
@@ -597,6 +591,10 @@ const BatchIssueDiploma = ({
                   <th>Institution</th>
                   <th>Diploma ID</th>
                   <th>Issue Date</th>
+                  <th>Grad Year</th>
+                  <th>Major Code</th>
+                  <th>Student ID</th>
+                  <th>Token ID</th>
                   <th>Actions</th>
                 </tr>
               </thead>
@@ -611,11 +609,19 @@ const BatchIssueDiploma = ({
                   const price = parseFloat(issuancePrice);
                   const hasBalance = recipientBalance >= price;
                   const hasAllowance = recipientAllowance >= price;
+                  
+                  // Calculate token ID (same logic as smart contract)
+                  const graduationYear = parseInt(diploma.graduationYear) || 0;
+                  const majorCode = parseInt(diploma.majorCode) || 0;
+                  const studentId = parseInt(diploma.studentId) || 0;
+                  const calculatedTokenId = graduationYear && majorCode !== undefined && studentId !== undefined
+                    ? (graduationYear * 1000000) + (majorCode * 10000) + studentId
+                    : 'N/A';
 
                   return (
                   <tr key={index} className={(!hasBalance || !hasAllowance) && recipientData ? 'warning-row' : ''}>
-                    <td>{index + 1}</td>
-                    <td>
+                    <td style={{ padding: '12px', minWidth: '50px', textAlign: 'center' }}>{index + 1}</td>
+                    <td style={{ minWidth: '180px', padding: '12px' }}>
                       {activeTab === 'manual' ? (
                         <input
                           type="text"
@@ -623,30 +629,31 @@ const BatchIssueDiploma = ({
                           onChange={(e) => updateEntry(index, 'recipientAddress', e.target.value)}
                           placeholder="0x..."
                           disabled={loading}
+                          style={{ width: '100%', minWidth: '160px', padding: '8px' }}
                         />
                       ) : (
-                        <span className="address-cell">{diploma.recipientAddress}</span>
+                        <span className="address-cell" style={{ wordBreak: 'break-all', display: 'block', padding: '4px 0' }}>{diploma.recipientAddress}</span>
                       )}
                     </td>
-                    <td>
+                    <td style={{ padding: '12px', minWidth: '100px' }}>
                       {recipientData ? (
-                        <span className={hasBalance ? 'sufficient' : 'insufficient'}>
+                        <span className={hasBalance ? 'sufficient' : 'insufficient'} style={{ display: 'block', padding: '4px 0' }}>
                           {recipientBalance.toFixed(2)} EDU
                         </span>
                       ) : (
-                        <span className="text-muted">-</span>
+                        <span className="text-muted" style={{ display: 'block', padding: '4px 0' }}>-</span>
                       )}
                     </td>
-                    <td>
+                    <td style={{ padding: '12px', minWidth: '100px' }}>
                       {recipientData ? (
-                        <span className={hasAllowance ? 'sufficient' : 'insufficient'}>
+                        <span className={hasAllowance ? 'sufficient' : 'insufficient'} style={{ display: 'block', padding: '4px 0' }}>
                           {recipientAllowance.toFixed(2)} EDU
                         </span>
                       ) : (
-                        <span className="text-muted">-</span>
+                        <span className="text-muted" style={{ display: 'block', padding: '4px 0' }}>-</span>
                       )}
                     </td>
-                    <td>
+                    <td style={{ minWidth: '150px', padding: '12px' }}>
                       {activeTab === 'manual' ? (
                         <input
                           type="text"
@@ -654,12 +661,13 @@ const BatchIssueDiploma = ({
                           onChange={(e) => updateEntry(index, 'studentName', e.target.value)}
                           placeholder="Student Name"
                           disabled={loading}
+                          style={{ width: '100%', minWidth: '130px', padding: '8px' }}
                         />
                       ) : (
-                        diploma.studentName
+                        <span style={{ wordBreak: 'break-word', display: 'block', padding: '4px 0' }}>{diploma.studentName}</span>
                       )}
                     </td>
-                    <td>
+                    <td style={{ minWidth: '180px', padding: '12px' }}>
                       {activeTab === 'manual' ? (
                         <input
                           type="text"
@@ -667,12 +675,13 @@ const BatchIssueDiploma = ({
                           onChange={(e) => updateEntry(index, 'courseName', e.target.value)}
                           placeholder="Course Name"
                           disabled={loading}
+                          style={{ width: '100%', minWidth: '160px', padding: '8px' }}
                         />
                       ) : (
-                        diploma.courseName
+                        <span style={{ wordBreak: 'break-word', display: 'block', padding: '4px 0' }}>{diploma.courseName}</span>
                       )}
                     </td>
-                    <td>
+                    <td style={{ minWidth: '180px', padding: '12px' }}>
                       {activeTab === 'manual' ? (
                         <input
                           type="text"
@@ -680,12 +689,13 @@ const BatchIssueDiploma = ({
                           onChange={(e) => updateEntry(index, 'institution', e.target.value)}
                           placeholder="Institution"
                           disabled={loading}
+                          style={{ width: '100%', minWidth: '160px', padding: '8px' }}
                         />
                       ) : (
-                        diploma.institution
+                        <span style={{ wordBreak: 'break-word', display: 'block', padding: '4px 0' }}>{diploma.institution}</span>
                       )}
                     </td>
-                    <td>
+                    <td style={{ minWidth: '140px', padding: '12px' }}>
                       {activeTab === 'manual' ? (
                         <input
                           type="text"
@@ -693,24 +703,79 @@ const BatchIssueDiploma = ({
                           onChange={(e) => updateEntry(index, 'diplomaId', e.target.value)}
                           placeholder="Diploma ID"
                           disabled={loading}
+                          style={{ width: '100%', minWidth: '120px', padding: '8px' }}
                         />
                       ) : (
-                        diploma.diplomaId
+                        <span style={{ wordBreak: 'break-word', display: 'block', padding: '4px 0' }}>{diploma.diplomaId}</span>
                       )}
                     </td>
-                    <td>
+                    <td style={{ minWidth: '140px', padding: '12px' }}>
                       {activeTab === 'manual' ? (
                         <input
                           type="date"
                           value={diploma.issueDate}
                           onChange={(e) => updateEntry(index, 'issueDate', e.target.value)}
                           disabled={loading}
+                          style={{ width: '100%', minWidth: '120px', padding: '8px' }}
                         />
                       ) : (
-                        diploma.issueDate
+                        <span style={{ display: 'block', padding: '4px 0' }}>{diploma.issueDate}</span>
                       )}
                     </td>
-                    <td>
+                    <td style={{ padding: '12px', minWidth: '100px' }}>
+                      {activeTab === 'manual' ? (
+                        <input
+                          type="number"
+                          value={diploma.graduationYear}
+                          onChange={(e) => updateEntry(index, 'graduationYear', e.target.value)}
+                          placeholder="2025"
+                          min="2000"
+                          max="9999"
+                          disabled={loading}
+                          style={{ width: '100%', minWidth: '90px', padding: '8px' }}
+                        />
+                      ) : (
+                        <span style={{ display: 'block', padding: '4px 0' }}>{diploma.graduationYear || '-'}</span>
+                      )}
+                    </td>
+                    <td style={{ padding: '12px', minWidth: '90px' }}>
+                      {activeTab === 'manual' ? (
+                        <input
+                          type="number"
+                          value={diploma.majorCode}
+                          onChange={(e) => updateEntry(index, 'majorCode', e.target.value)}
+                          placeholder="14"
+                          min="0"
+                          max="99"
+                          disabled={loading}
+                          style={{ width: '100%', minWidth: '80px', padding: '8px' }}
+                        />
+                      ) : (
+                        <span style={{ display: 'block', padding: '4px 0' }}>{diploma.majorCode || '-'}</span>
+                      )}
+                    </td>
+                    <td style={{ padding: '12px', minWidth: '100px' }}>
+                      {activeTab === 'manual' ? (
+                        <input
+                          type="number"
+                          value={diploma.studentId}
+                          onChange={(e) => updateEntry(index, 'studentId', e.target.value)}
+                          placeholder="59"
+                          min="0"
+                          max="9999"
+                          disabled={loading}
+                          style={{ width: '100%', minWidth: '90px', padding: '8px' }}
+                        />
+                      ) : (
+                        <span style={{ display: 'block', padding: '4px 0' }}>{diploma.studentId || '-'}</span>
+                      )}
+                    </td>
+                    <td style={{ padding: '12px', minWidth: '120px' }}>
+                      <span className="token-id-display" style={{ display: 'block', padding: '4px 0' }} title={`Format: YYYYMMSSSS = ${graduationYear}${String(majorCode).padStart(2, '0')}${String(studentId).padStart(4, '0')}`}>
+                        {calculatedTokenId !== 'N/A' ? calculatedTokenId : '-'}
+                      </span>
+                    </td>
+                    <td style={{ padding: '12px', minWidth: '80px', textAlign: 'center' }}>
                       <button
                         type="button"
                         className="btn-icon btn-danger"

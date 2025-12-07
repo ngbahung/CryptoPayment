@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import Web3 from 'web3';
 import { getEDUTokenContract, getDiplomaManagerContract } from '../utils/contractHelpers';
 import { batchFetchMetadata } from '../services/metadataCache';
 import { parseDiplomaMetadata } from '../utils/contractHelpers';
@@ -184,11 +185,35 @@ const useContract = (web3, account) => {
       throw new Error('All arrays must have the same length');
     }
 
+    // Validate inputs before transaction
+    for (let i = 0; i < recipients.length; i++) {
+      if (!recipients[i] || recipients[i] === '0x0000000000000000000000000000000000000000') {
+        throw new Error(`Invalid recipient at index ${i}: address cannot be zero`);
+      }
+      if (!metadataURIs[i] || metadataURIs[i].trim().length === 0) {
+        throw new Error(`Empty metadata URI at index ${i}`);
+      }
+    }
+
     try {
       setLoading(true);
       setError(null);
       
-      // Estimate gas first
+      // Log transaction details for debugging
+      let issuancePrice = 'unknown';
+      try {
+        issuancePrice = await diplomaManagerContract.methods.issuancePrice().call();
+      } catch (e) {
+        console.warn('Could not fetch issuance price:', e);
+      }
+      console.log('Batch issue transaction details:', {
+        recipientCount: recipients.length,
+        recipients: recipients,
+        issuancePrice: issuancePrice,
+        issuer: account
+      });
+      
+      // Estimate gas first (this will also validate the transaction)
       let gasEstimate;
       try {
         gasEstimate = await diplomaManagerContract.methods.batchIssueDiploma(
@@ -199,11 +224,20 @@ const useContract = (web3, account) => {
           studentIds
         ).estimateGas({ from: account });
         console.log('Gas estimate successful for batch:', gasEstimate);
-      } catch (estimateError) {
-        console.warn('Gas estimation failed, using calculated default:', estimateError);
-        // Default: ~500k per diploma for batch (more efficient than single issuances)
+      } catch (err) {
+        console.warn('Gas estimation failed - transaction will likely revert:', err);
+        // If gas estimation fails, the transaction will likely fail too
+        // But we'll still try to send it with a calculated gas limit
         const estimatedGasNum = 500000 * recipients.length + 200000; // Base + per diploma
         gasEstimate = estimatedGasNum.toString();
+        
+        // Try to extract revert reason from gas estimation error
+        if (err.message) {
+          const errorMsg = err.message.toLowerCase();
+          if (errorMsg.includes('payment') || errorMsg.includes('transfer') || errorMsg.includes('balance') || errorMsg.includes('allowance')) {
+            throw new Error('Gas estimation failed: Payment transfer will fail. Please ensure all recipients have sufficient EDU tokens and have approved the contract.');
+          }
+        }
       }
 
       // Cap gas limit at 16M to avoid "gas limit too high" error
@@ -233,71 +267,201 @@ const useContract = (web3, account) => {
       // Extract token IDs from events
       const tokenIds = [];
       if (receipt.events && receipt.events.DiplomaIssued) {
-        // Handle both single and multiple events
-        if (Array.isArray(receipt.events.DiplomaIssued)) {
-          // Multiple events
-          receipt.events.DiplomaIssued.forEach(event => {
-            tokenIds.push(event.returnValues.tokenId.toString());
+        const events = receipt.events.DiplomaIssued;
+        
+        // Log event structure for debugging
+        console.log('DiplomaIssued events structure:', {
+          isArray: Array.isArray(events),
+          type: typeof events,
+          keys: Object.keys(events),
+          events: events
+        });
+        
+        // Handle different event structures
+        if (Array.isArray(events)) {
+          // Multiple events as array
+          events.forEach(event => {
+            if (event && event.returnValues && event.returnValues.tokenId) {
+              tokenIds.push(event.returnValues.tokenId.toString());
+            }
           });
+        } else if (events.returnValues && events.returnValues.tokenId) {
+          // Single event object
+          tokenIds.push(events.returnValues.tokenId.toString());
         } else {
-          // Single event
-          tokenIds.push(receipt.events.DiplomaIssued.returnValues.tokenId.toString());
+          // Multiple events as object with numeric keys (Web3.js format)
+          // Events might be structured as { 0: event1, 1: event2, ... }
+          const eventKeys = Object.keys(events).filter(key => !isNaN(parseInt(key)));
+          
+          if (eventKeys.length > 0) {
+            // Sort keys numerically to maintain order
+            eventKeys.sort((a, b) => parseInt(a) - parseInt(b));
+            eventKeys.forEach(key => {
+              const event = events[key];
+              if (event && event.returnValues && event.returnValues.tokenId) {
+                tokenIds.push(event.returnValues.tokenId.toString());
+              }
+            });
+          } else {
+            // Try to iterate over all properties
+            Object.keys(events).forEach(key => {
+              const event = events[key];
+              if (event && event.returnValues && event.returnValues.tokenId) {
+                tokenIds.push(event.returnValues.tokenId.toString());
+              }
+            });
+          }
         }
+      } else {
+        console.warn('No DiplomaIssued events found in receipt');
+        console.log('Available events:', Object.keys(receipt.events || {}));
       }
 
       console.log('Extracted token IDs:', tokenIds);
+      console.log('Expected count:', recipients.length, 'Extracted count:', tokenIds.length);
+      
+      // If we didn't get all token IDs from events, try to calculate them from the input data
+      if (tokenIds.length < recipients.length) {
+        console.warn('Not all token IDs extracted from events, calculating from input data...');
+        const calculatedTokenIds = [];
+        for (let i = 0; i < recipients.length; i++) {
+          const tokenId = (graduationYears[i] * 1000000) + (majorCodes[i] * 10000) + studentIds[i];
+          calculatedTokenIds.push(tokenId.toString());
+        }
+        console.log('Calculated token IDs:', calculatedTokenIds);
+        // Use calculated IDs if we got fewer from events
+        if (calculatedTokenIds.length === recipients.length) {
+          return { receipt, tokenIds: calculatedTokenIds };
+        }
+      }
+      
       return { receipt, tokenIds };
     } catch (err) {
       console.error('Error batch issuing diplomas:', err);
       
+      // Safely log error details (handle BigInt values)
+      try {
+        const errorDetails = {
+          message: err.message,
+          reason: err.reason,
+          receipt: err.receipt ? {
+            status: err.receipt.status,
+            transactionHash: err.receipt.transactionHash,
+            gasUsed: err.receipt.gasUsed?.toString(),
+            blockNumber: err.receipt.blockNumber?.toString(),
+          } : null,
+          data: err.data,
+          code: err.code,
+        };
+        console.error('Error details:', errorDetails);
+      } catch (logErr) {
+        console.error('Could not log error details:', logErr);
+      }
+      
       // Extract detailed error message
       let detailedError = err.message || err.toString() || 'Batch transaction failed';
+      let revertReason = null;
       
       // Try to extract revert reason from error
       if (err.receipt && (err.receipt.status === '0x0' || err.receipt.status === 0)) {
         // Transaction was reverted
         detailedError = 'Transaction was reverted by the smart contract.';
         
-        // Try to decode revert reason if available
+        // Try multiple methods to extract revert reason
         if (err.reason) {
+          revertReason = err.reason;
           detailedError += ` Reason: ${err.reason}`;
-        } else if (err.message) {
-          // Extract error message from common patterns
+        } else if (err.data) {
+          // Try to decode error data
+          try {
+            // Check if it's a revert reason string
+            if (typeof err.data === 'string' && err.data.startsWith('0x08c379a0')) {
+              // This is a revert with reason string
+              const decoded = web3.eth.abi.decodeParameter('string', '0x' + err.data.slice(138));
+              revertReason = decoded;
+              detailedError += ` Reason: ${decoded}`;
+            } else if (err.data.message) {
+              revertReason = err.data.message;
+              detailedError += ` Reason: ${err.data.message}`;
+            }
+          } catch (decodeErr) {
+            console.warn('Could not decode revert reason:', decodeErr);
+          }
+        }
+        
+        // If we still don't have a reason, try to extract from error message
+        if (!revertReason && err.message) {
           const errorMsg = err.message.toLowerCase();
           
-          if (errorMsg.includes('duplicate token id') || errorMsg.includes('token already minted')) {
-            detailedError += ' One or more token IDs already exist.';
-          } else if (errorMsg.includes('payment transfer failed') || errorMsg.includes('insufficient')) {
-            detailedError += ' Payment transfer failed - recipient has insufficient balance or allowance.';
-          } else if (errorMsg.includes('invalid recipient')) {
-            detailedError += ' Invalid recipient address.';
-          } else if (errorMsg.includes('empty metadata uri')) {
-            detailedError += ' Empty metadata URI.';
-          } else if (errorMsg.includes('array length mismatch')) {
-            detailedError += ' Array length mismatch.';
-          } else {
-            // Try to extract from error message
-            const match = err.message.match(/revert\s+(.+)/i) || err.message.match(/execution reverted:\s*(.+)/i);
+          // Try to match common revert patterns
+          const revertPatterns = [
+            /revert\s+(.+)/i,
+            /execution reverted:\s*(.+)/i,
+            /reverted\s+(.+)/i,
+            /reason:\s*(.+)/i,
+            /"([^"]+)"/, // Extract quoted strings
+          ];
+          
+          for (const pattern of revertPatterns) {
+            const match = err.message.match(pattern);
             if (match && match[1]) {
-              detailedError += ` ${match[1]}`;
+              revertReason = match[1].trim();
+              detailedError += ` Reason: ${revertReason}`;
+              break;
+            }
+          }
+          
+          // Check for specific error patterns
+          if (!revertReason) {
+            if (errorMsg.includes('duplicate token id') || errorMsg.includes('token already minted')) {
+              revertReason = 'Duplicate token ID';
+              detailedError += ' One or more token IDs already exist.';
+            } else if (errorMsg.includes('payment transfer failed') || errorMsg.includes('insufficient') || errorMsg.includes('transferfrom')) {
+              revertReason = 'Payment transfer failed';
+              detailedError += ' Payment transfer failed - recipient has insufficient balance or allowance.';
+            } else if (errorMsg.includes('invalid recipient')) {
+              revertReason = 'Invalid recipient';
+              detailedError += ' Invalid recipient address.';
+            } else if (errorMsg.includes('empty metadata uri')) {
+              revertReason = 'Empty metadata URI';
+              detailedError += ' Empty metadata URI.';
+            } else if (errorMsg.includes('array length mismatch')) {
+              revertReason = 'Array length mismatch';
+              detailedError += ' Array length mismatch.';
             }
           }
         }
       }
       
       // Add specific error context based on common issues
-      if (detailedError.includes('duplicate token ID') || detailedError.includes('token already minted')) {
-        detailedError += '\n\nNote: One or more token IDs already exist. Check your graduationYear, majorCode, and studentId combinations.';
-      } else if (detailedError.includes('payment transfer failed') || detailedError.includes('Insufficient')) {
-        detailedError += '\n\nNote: One or more recipients have insufficient EDU tokens or allowance. Please check:';
-        detailedError += '\n- Each recipient has enough EDU tokens (at least the issuance price)';
-        detailedError += '\n- Each recipient has approved the DiplomaManager contract to spend their tokens';
-      } else if (detailedError.includes('invalid recipient')) {
-        detailedError += '\n\nNote: One or more recipient addresses are invalid (address(0)).';
-      } else if (detailedError.includes('empty metadata URI')) {
-        detailedError += '\n\nNote: One or more metadata URIs are empty.';
-      } else if (detailedError.includes('array length mismatch')) {
-        detailedError += '\n\nNote: The arrays (recipients, metadataURIs, graduationYears, majorCodes, studentIds) must all have the same length.';
+      if (revertReason) {
+        const reasonLower = revertReason.toLowerCase();
+        if (reasonLower.includes('duplicate') || reasonLower.includes('already minted')) {
+          detailedError += '\n\nNote: One or more token IDs already exist. Check your graduationYear, majorCode, and studentId combinations.';
+        } else if (reasonLower.includes('payment') || reasonLower.includes('transfer') || reasonLower.includes('balance') || reasonLower.includes('allowance')) {
+          detailedError += '\n\n⚠️ MOST LIKELY CAUSE: Payment transfer failed.';
+          detailedError += '\n\nEach recipient must:';
+          detailedError += '\n1. Have enough EDU tokens (at least the issuance price)';
+          detailedError += '\n2. Have approved the DiplomaManager contract to spend their tokens';
+          detailedError += '\n\nTo fix:';
+          detailedError += '\n- Check each recipient\'s EDU balance';
+          detailedError += '\n- Ensure each recipient has approved the contract (use "Approve Tokens" tab)';
+          detailedError += '\n- Verify the issuance price matches what recipients have';
+        } else if (reasonLower.includes('invalid recipient')) {
+          detailedError += '\n\nNote: One or more recipient addresses are invalid (address(0)).';
+        } else if (reasonLower.includes('empty metadata')) {
+          detailedError += '\n\nNote: One or more metadata URIs are empty.';
+        } else if (reasonLower.includes('array length')) {
+          detailedError += '\n\nNote: The arrays (recipients, metadataURIs, graduationYears, majorCodes, studentIds) must all have the same length.';
+        }
+      } else {
+        // No specific reason found, provide general troubleshooting
+        detailedError += '\n\nCommon causes of batch issue failures:';
+        detailedError += '\n1. Recipients have insufficient EDU tokens or allowance (MOST COMMON)';
+        detailedError += '\n2. Duplicate token IDs (same graduationYear + majorCode + studentId)';
+        detailedError += '\n3. Invalid recipient addresses';
+        detailedError += '\n4. Empty metadata URIs';
+        detailedError += '\n\nCheck the browser console (F12) for more details.';
       }
       
       setError(detailedError);
@@ -305,11 +469,12 @@ const useContract = (web3, account) => {
       // Throw error with enhanced message
       const enhancedError = new Error(detailedError);
       enhancedError.originalError = err;
+      enhancedError.revertReason = revertReason;
       throw enhancedError;
     } finally {
       setLoading(false);
     }
-  }, [diplomaManagerContract, account]);
+  }, [diplomaManagerContract, account, web3]);
 
   const verifyDiploma = useCallback(async (tokenId) => {
     if (!diplomaManagerContract) {
@@ -494,6 +659,45 @@ const useContract = (web3, account) => {
         return [];
       }
 
+      // Get web3 instance for transaction lookups
+      let web3Instance = null;
+      if (web3 && web3.eth) {
+        web3Instance = web3;
+      } else if (diplomaManagerContract.currentProvider) {
+        try {
+          web3Instance = new Web3(diplomaManagerContract.currentProvider);
+        } catch (err) {
+          console.warn('Could not create Web3 instance from contract provider:', err);
+        }
+      }
+
+      // Fetch all DiplomaIssued events to get issuer information
+      const issuerMap = new Map(); // tokenId -> issuer address
+      if (web3Instance) {
+        try {
+          const events = await diplomaManagerContract.getPastEvents('DiplomaIssued', {
+            fromBlock: 0,
+            toBlock: 'latest'
+          });
+
+          // Get issuer for each event by checking transaction sender
+          for (const event of events) {
+            try {
+              const tokenId = event.returnValues.tokenId.toString();
+              const txHash = event.transactionHash;
+              const tx = await web3Instance.eth.getTransaction(txHash);
+              if (tx && tx.from) {
+                issuerMap.set(tokenId, tx.from.toLowerCase());
+              }
+            } catch (err) {
+              console.warn(`Error getting issuer for token ${event.returnValues.tokenId}:`, err);
+            }
+          }
+        } catch (err) {
+          console.warn('Error fetching DiplomaIssued events for issuer info:', err);
+        }
+      }
+
       const diplomas = [];
       const metadataURIs = [];
 
@@ -501,17 +705,19 @@ const useContract = (web3, account) => {
       for (let i = 0; i < total; i++) {
         try {
           const tokenId = await diplomaManagerContract.methods.tokenByIndex(i).call();
+          const tokenIdStr = tokenId.toString();
           const tokenURI = await diplomaManagerContract.methods.tokenURI(tokenId).call();
           const info = await diplomaManagerContract.methods.getDiplomaInfo(tokenId).call();
           const owner = await diplomaManagerContract.methods.ownerOf(tokenId).call();
 
           diplomas.push({
-            tokenId: tokenId.toString(),
+            tokenId: tokenIdStr,
             tokenURI,
             recipient: info.recipient,
             owner,
             issueDate: info.issueDate,
             isValid: info.isValid,
+            issuer: issuerMap.get(tokenIdStr) || null, // Add issuer information
             metadata: null, // Will be filled in next step
           });
 
@@ -562,7 +768,7 @@ const useContract = (web3, account) => {
     } finally {
       setLoading(false);
     }
-  }, [diplomaManagerContract]);
+  }, [diplomaManagerContract, web3]);
 
   const checkDiplomaIdExists = useCallback(async (diplomaId) => {
     if (!diplomaManagerContract || !diplomaId) return false;
@@ -603,35 +809,38 @@ const useContract = (web3, account) => {
    */
   const getIssuersWithStats = useCallback(async () => {
     if (!diplomaManagerContract) {
-      console.log('No diploma manager contract available');
-      return [];
+      const error = new Error('No diploma manager contract available. Please ensure you are connected to the correct network and the contract is deployed.');
+      console.error('[useContract] getIssuersWithStats:', error.message);
+      throw error; // Throw instead of returning empty array
     }
 
     try {
       setLoading(true);
       
-      console.log('Getting all issuers from events...');
-      // Get all issuers from events
-      const issuers = await getAllIssuers(diplomaManagerContract);
-      console.log('Raw issuers found:', issuers.length, issuers);
+      console.log('[useContract] Getting all issuers from events...');
+      // Get all issuers from events - pass web3 instance if available
+      const web3Instance = web3 || (diplomaManagerContract.currentProvider ? new Web3(diplomaManagerContract.currentProvider) : null);
+      const issuers = await getAllIssuers(diplomaManagerContract, web3Instance);
+      console.log('[useContract] Raw issuers found:', issuers.length, issuers);
       
-      console.log('Fetching DiplomaIssued events...');
+      console.log('[useContract] Fetching DiplomaIssued events...');
       // Get all DiplomaIssued events
       const diplomaEvents = await diplomaManagerContract.getPastEvents('DiplomaIssued', {
         fromBlock: 0,
         toBlock: 'latest'
       });
-      console.log('DiplomaIssued events found:', diplomaEvents.length);
+      console.log('[useContract] DiplomaIssued events found:', diplomaEvents.length);
 
       // Count diplomas issued by each issuer
       const diplomaCountMap = new Map();
       
+      // Reuse web3Instance from above for transaction lookups
       for (const event of diplomaEvents) {
         const txHash = event.transactionHash;
         
         try {
           // Get transaction to check who sent it (the issuer)
-          const tx = await diplomaManagerContract._requestManager.provider.eth.getTransaction(txHash);
+          const tx = await web3Instance.eth.getTransaction(txHash);
           const issuerAddress = tx.from.toLowerCase();
           
           diplomaCountMap.set(
@@ -639,11 +848,11 @@ const useContract = (web3, account) => {
             (diplomaCountMap.get(issuerAddress) || 0) + 1
           );
         } catch (err) {
-          console.warn(`Failed to get transaction ${txHash}:`, err);
+          console.warn(`[useContract] Failed to get transaction ${txHash}:`, err);
         }
       }
 
-      console.log('Diploma count by issuer:', Array.from(diplomaCountMap.entries()));
+      console.log('[useContract] Diploma count by issuer:', Array.from(diplomaCountMap.entries()));
 
       // Enrich issuer data with diploma counts
       const issuersWithStats = issuers.map(issuer => ({
@@ -651,16 +860,22 @@ const useContract = (web3, account) => {
         diplomasIssued: diplomaCountMap.get(issuer.address.toLowerCase()) || 0
       }));
 
-      console.log('Final issuers with stats:', issuersWithStats);
+      console.log('[useContract] Final issuers with stats:', issuersWithStats);
       return issuersWithStats;
     } catch (err) {
-      console.error('Error getting issuers with stats:', err);
+      console.error('[useContract] Error getting issuers with stats:', err);
+      console.error('[useContract] Error details:', {
+        message: err.message,
+        stack: err.stack,
+        name: err.name
+      });
       setError(err.message);
-      return [];
+      // Re-throw the error so the component can handle it
+      throw err;
     } finally {
       setLoading(false);
     }
-  }, [diplomaManagerContract]);
+  }, [diplomaManagerContract, web3]);
 
   return {
     eduTokenContract,

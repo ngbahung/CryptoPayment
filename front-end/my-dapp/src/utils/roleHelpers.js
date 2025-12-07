@@ -144,9 +144,23 @@ export const formatRoleDisplay = (roleName) => {
  * @param {Contract} diplomaManagerContract - DiplomaManager contract instance
  * @returns {Promise<Array>} Array of issuer objects with { address, dateAdded, isActive }
  */
-export const getAllIssuers = async (diplomaManagerContract) => {
+export const getAllIssuers = async (diplomaManagerContract, web3Instance = null) => {
   if (!diplomaManagerContract) {
     return [];
+  }
+  
+  // Get web3 instance - try multiple ways
+  let web3 = web3Instance;
+  if (!web3) {
+    // Try to get from contract's currentProvider
+    if (diplomaManagerContract.currentProvider) {
+      web3 = new Web3(diplomaManagerContract.currentProvider);
+    } else if (diplomaManagerContract._requestManager && diplomaManagerContract._requestManager.provider) {
+      web3 = new Web3(diplomaManagerContract._requestManager.provider);
+    } else {
+      // Fallback: create new Web3 instance (will use window.ethereum if available)
+      web3 = new Web3(window.ethereum || 'http://localhost:8545');
+    }
   }
 
   try {
@@ -180,28 +194,60 @@ export const getAllIssuers = async (diplomaManagerContract) => {
     }
 
     // Fetch all RoleGranted events for ISSUER_ROLE
-    const grantedEvents = await diplomaManagerContract.getPastEvents('RoleGranted', {
-      fromBlock: 0,
-      toBlock: 'latest',
-      filter: {
-        role: ROLES.ISSUER_ROLE
+    console.log('[getAllIssuers] Fetching RoleGranted events with role:', ROLES.ISSUER_ROLE);
+    let grantedEvents = [];
+    try {
+      grantedEvents = await diplomaManagerContract.getPastEvents('RoleGranted', {
+        fromBlock: 0,
+        toBlock: 'latest',
+        filter: {
+          role: ROLES.ISSUER_ROLE
+        }
+      });
+      console.log('[getAllIssuers] Found', grantedEvents.length, 'RoleGranted events for ISSUER_ROLE');
+    } catch (err) {
+      console.warn('[getAllIssuers] Error fetching RoleGranted events with filter, trying without filter:', err);
+      // Fallback: fetch all RoleGranted events and filter manually
+      try {
+        const allGrantedEvents = await diplomaManagerContract.getPastEvents('RoleGranted', {
+          fromBlock: 0,
+          toBlock: 'latest'
+        });
+        console.log('[getAllIssuers] Found', allGrantedEvents.length, 'total RoleGranted events');
+        grantedEvents = allGrantedEvents.filter(event => {
+          const eventRole = event.returnValues.role;
+          return eventRole && eventRole.toLowerCase() === ROLES.ISSUER_ROLE.toLowerCase();
+        });
+        console.log('[getAllIssuers] Filtered to', grantedEvents.length, 'ISSUER_ROLE events');
+      } catch (fallbackErr) {
+        console.error('[getAllIssuers] Error fetching RoleGranted events (fallback also failed):', fallbackErr);
       }
-    });
+    }
 
     // Process granted events
     for (const event of grantedEvents) {
-      const { account } = event.returnValues;
-      const block = await diplomaManagerContract._requestManager.provider.eth.getBlock(event.blockNumber);
-      const timestamp = parseInt(block.timestamp);
-      
-      issuersMap.set(account.toLowerCase(), {
-        address: account,
-        dateAdded: new Date(timestamp * 1000).toISOString(),
-        timestamp: timestamp,
-        isActive: true,
-        blockNumber: event.blockNumber,
-        isDeployer: false
-      });
+      try {
+        const { account, role } = event.returnValues;
+        console.log('[getAllIssuers] Processing RoleGranted event:', { account, role, blockNumber: event.blockNumber });
+        
+        // Verify this is actually for ISSUER_ROLE
+        if (role && role.toLowerCase() === ROLES.ISSUER_ROLE.toLowerCase()) {
+          const block = await web3.eth.getBlock(event.blockNumber);
+          const timestamp = parseInt(block.timestamp);
+          
+          issuersMap.set(account.toLowerCase(), {
+            address: account,
+            dateAdded: new Date(timestamp * 1000).toISOString(),
+            timestamp: timestamp,
+            isActive: true,
+            blockNumber: event.blockNumber,
+            isDeployer: false
+          });
+          console.log('[getAllIssuers] Added issuer from event:', account);
+        }
+      } catch (err) {
+        console.warn('[getAllIssuers] Error processing RoleGranted event:', err);
+      }
     }
 
     // Also check for issuers who issued diplomas (they must have ISSUER_ROLE)
@@ -216,7 +262,7 @@ export const getAllIssuers = async (diplomaManagerContract) => {
     for (const event of diplomaEvents) {
       const txHash = event.transactionHash;
       try {
-        const tx = await diplomaManagerContract._requestManager.provider.eth.getTransaction(txHash);
+        const tx = await web3.eth.getTransaction(txHash);
         issuerAddresses.add(tx.from.toLowerCase());
       } catch (err) {
         console.warn(`Failed to get transaction ${txHash}:`, err);
@@ -237,11 +283,11 @@ export const getAllIssuers = async (diplomaManagerContract) => {
         
         for (const event of diplomaEvents) {
           try {
-            const tx = await diplomaManagerContract._requestManager.provider.eth.getTransaction(event.transactionHash);
+            const tx = await web3.eth.getTransaction(event.transactionHash);
             if (tx.from.toLowerCase() === issuerAddress) {
               if (!firstDiplomaBlock || event.blockNumber < firstDiplomaBlock) {
                 firstDiplomaBlock = event.blockNumber;
-                const block = await diplomaManagerContract._requestManager.provider.eth.getBlock(event.blockNumber);
+                const block = await web3.eth.getBlock(event.blockNumber);
                 firstDiplomaTimestamp = parseInt(block.timestamp);
               }
             }
@@ -277,28 +323,72 @@ export const getAllIssuers = async (diplomaManagerContract) => {
     }
 
     // Fetch all RoleRevoked events for ISSUER_ROLE
-    const revokedEvents = await diplomaManagerContract.getPastEvents('RoleRevoked', {
-      fromBlock: 0,
-      toBlock: 'latest',
-      filter: {
-        role: ROLES.ISSUER_ROLE
-      }
-    });
-
-    // Process revoked events
-    for (const event of revokedEvents) {
-      const { account } = event.returnValues;
-      const addressLower = account.toLowerCase();
-      
-      if (issuersMap.has(addressLower)) {
-        // If revoked, mark as inactive
-        issuersMap.get(addressLower).isActive = false;
+    let revokedEvents = [];
+    try {
+      revokedEvents = await diplomaManagerContract.getPastEvents('RoleRevoked', {
+        fromBlock: 0,
+        toBlock: 'latest',
+        filter: {
+          role: ROLES.ISSUER_ROLE
+        }
+      });
+      console.log('[getAllIssuers] Found', revokedEvents.length, 'RoleRevoked events for ISSUER_ROLE');
+    } catch (err) {
+      console.warn('[getAllIssuers] Error fetching RoleRevoked events, trying without filter:', err);
+      try {
+        const allRevokedEvents = await diplomaManagerContract.getPastEvents('RoleRevoked', {
+          fromBlock: 0,
+          toBlock: 'latest'
+        });
+        revokedEvents = allRevokedEvents.filter(event => {
+          const eventRole = event.returnValues.role;
+          return eventRole && eventRole.toLowerCase() === ROLES.ISSUER_ROLE.toLowerCase();
+        });
+      } catch (fallbackErr) {
+        console.error('[getAllIssuers] Error fetching RoleRevoked events (fallback also failed):', fallbackErr);
       }
     }
 
-    // Convert map to array and sort by date added
+    // Process revoked events
+    for (const event of revokedEvents) {
+      try {
+        const { account, role } = event.returnValues;
+        if (role && role.toLowerCase() === ROLES.ISSUER_ROLE.toLowerCase()) {
+          const addressLower = account.toLowerCase();
+          
+          if (issuersMap.has(addressLower)) {
+            // If revoked, mark as inactive
+            issuersMap.get(addressLower).isActive = false;
+            console.log('[getAllIssuers] Marked issuer as inactive:', account);
+          }
+        }
+      } catch (err) {
+        console.warn('[getAllIssuers] Error processing RoleRevoked event:', err);
+      }
+    }
+
+    // Final verification: Check all addresses in the map to ensure they still have the role
+    console.log('[getAllIssuers] Verifying issuers still have ISSUER_ROLE...');
+    const verifiedIssuers = [];
+    for (const [address, issuerData] of issuersMap.entries()) {
+      try {
+        const hasRole = await checkUserRole(diplomaManagerContract, address, ROLES.ISSUER_ROLE);
+        if (hasRole) {
+          verifiedIssuers.push(issuerData);
+          console.log('[getAllIssuers] Verified issuer:', address);
+        } else {
+          console.log('[getAllIssuers] Issuer no longer has role (removed):', address);
+        }
+      } catch (err) {
+        console.warn('[getAllIssuers] Error verifying issuer role for', address, ':', err);
+        // Include anyway if we can't verify (might be a temporary network issue)
+        verifiedIssuers.push(issuerData);
+      }
+    }
+
+    // Convert to array and sort by date added
     // Deployers (timestamp 0) go first, then sort by timestamp (newest first)
-    const issuers = Array.from(issuersMap.values())
+    const issuers = verifiedIssuers
       .sort((a, b) => {
         // Deployers always first
         if (a.isDeployer && !b.isDeployer) return -1;
@@ -308,7 +398,7 @@ export const getAllIssuers = async (diplomaManagerContract) => {
         return b.timestamp - a.timestamp;
       });
 
-    console.log(`Found ${issuers.length} total issuers`);
+    console.log(`[getAllIssuers] Found ${issuers.length} total verified issuers`);
     return issuers;
   } catch (error) {
     console.error('Error fetching issuers from events:', error);

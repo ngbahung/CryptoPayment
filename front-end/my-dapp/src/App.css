@@ -1403,7 +1403,8 @@ button + .alert {
   margin: var(--spacing-xl) 0;
   border: 1px solid var(--border-color);
   border-radius: var(--radius-md);
-  overflow: hidden;
+  overflow-x: auto;
+  overflow-y: visible;
 }
 
 .table-header {
@@ -1422,12 +1423,15 @@ button + .alert {
 
 .diploma-table {
   overflow-x: auto;
-  max-height: 500px;
-  overflow-y: auto;
+  overflow-y: visible;
+  max-height: none;
+  width: 100%;
+  -webkit-overflow-scrolling: touch;
 }
 
 .diploma-table table {
   width: 100%;
+  min-width: 1400px;
   border-collapse: collapse;
   font-size: 14px;
 }

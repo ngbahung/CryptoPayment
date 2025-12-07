@@ -248,6 +248,29 @@ export const applyAllFilters = (diplomas, filters) => {
 };
 
 /**
+ * Filter diplomas by issuer address
+ * @param {Array<Object>} diplomas - Array of diploma objects
+ * @param {string} issuerAddress - Issuer address to filter by
+ * @returns {Array<Object>} - Filtered diplomas
+ */
+export const filterDiplomasByIssuer = (diplomas, issuerAddress) => {
+  if (!issuerAddress) {
+    return diplomas;
+  }
+  
+  const issuerLower = issuerAddress.toLowerCase();
+  
+  return diplomas.filter(diploma => {
+    // Check if diploma has issuer information
+    if (diploma.issuer) {
+      return diploma.issuer.toLowerCase() === issuerLower;
+    }
+    // If no issuer info, exclude from results (or include all if you prefer)
+    return false;
+  });
+};
+
+/**
  * Extract unique values from diplomas for a given field
  * Used to populate filter dropdowns
  * @param {Array<Object>} diplomas - Array of diploma objects
@@ -294,6 +317,7 @@ export const getActiveFilterCount = (filters) => {
   if (filters.validityFilter && filters.validityFilter !== 'all') count++;
   if (filters.institutions && filters.institutions.length > 0) count += filters.institutions.length;
   if (filters.courses && filters.courses.length > 0) count += filters.courses.length;
+  if (filters.issuerAddress) count++;
   
   return count;
 };
@@ -309,6 +333,7 @@ export const createEmptyFilters = () => ({
   validityFilter: 'all',
   institutions: [],
   courses: [],
+  issuerAddress: null, // Filter by issuer address
   sortBy: 'date',
   sortDirection: 'desc',
 });

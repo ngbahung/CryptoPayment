@@ -54,7 +54,6 @@ const AdminPanel = ({
   // Batch token distribution state
   const [csvData, setCsvData] = useState([]);
   const [csvErrors, setCsvErrors] = useState([]);
-  const [csvFile, setCsvFile] = useState(null);
   const [defaultTokenAmount, setDefaultTokenAmount] = useState('');
   const [batchProgress, setBatchProgress] = useState(0);
   const [currentBatchIndex, setCurrentBatchIndex] = useState(0);
@@ -172,8 +171,14 @@ const AdminPanel = ({
       setSuccess(`Successfully granted ISSUER_ROLE to ${issuerAddress}`);
       setIssuerAddress('');
       
-      // Refresh issuers list
-      fetchAllIssuers();
+      // Wait for transaction to be confirmed on blockchain, then refresh
+      // Give it more time for the transaction to be mined and events to be indexed
+      console.log('[AdminPanel] Waiting for transaction to be confirmed before refreshing issuers...');
+      setTimeout(() => {
+        console.log('[AdminPanel] Refreshing issuers list after adding new issuer:', issuerAddress);
+        fetchedIssuersRef.current = false; // Reset to allow re-fetch
+        fetchAllIssuers(true); // Force refresh
+      }, 5000); // Increased to 5 seconds to allow for event indexing
     } catch (err) {
       console.error('Error adding issuer:', err);
       setError(err.message || 'Failed to add issuer');
@@ -201,8 +206,12 @@ const AdminPanel = ({
       setSuccess(`Successfully revoked ISSUER_ROLE from ${issuerAddress}`);
       setIssuerAddress('');
       
-      // Refresh issuers list
-      fetchAllIssuers();
+      // Wait a bit for the transaction to be confirmed on blockchain
+      // Then refresh issuers list
+      setTimeout(() => {
+        fetchedIssuersRef.current = false; // Reset to allow re-fetch
+        fetchAllIssuers(true); // Force refresh
+      }, 2000); // Wait 2 seconds for blockchain confirmation
     } catch (err) {
       console.error('Error removing issuer:', err);
       setError(err.message || 'Failed to remove issuer');
@@ -244,9 +253,18 @@ const AdminPanel = ({
     // Switch to diplomas section
     setActiveSection('diplomas');
     
-    // Note: For now, we'll just switch to the diplomas section
-    // In a future enhancement, we could add issuer filtering to the diplomas section
-    setSuccess(`Switched to Manage Diplomas section. Issuer: ${issuerAddress.slice(0, 10)}...${issuerAddress.slice(-8)}`);
+    // Set issuer filter
+    setFilters(prev => ({ ...prev, issuerAddress: issuerAddress.toLowerCase() }));
+    
+    // Show filters panel if not already visible
+    setShowFilters(true);
+    
+    // If diplomas haven't been loaded yet, fetch them
+    if (allDiplomas.length === 0 && !diplomasLoading) {
+      fetchAllDiplomas();
+    }
+    
+    setSuccess(`Filtering diplomas by issuer: ${issuerAddress.slice(0, 10)}...${issuerAddress.slice(-8)}`);
   };
 
   const handleTransferTokens = async (e) => {
@@ -316,7 +334,6 @@ const AdminPanel = ({
         setCsvData([]);
       } else {
         setCsvData(data);
-        setCsvFile(file);
         setSuccess(`Successfully loaded ${data.length} student(s) from CSV`);
         setTimeout(() => setSuccess(''), 3000);
       }
@@ -334,7 +351,6 @@ const AdminPanel = ({
   const handleClearCSV = () => {
     setCsvData([]);
     setCsvErrors([]);
-    setCsvFile(null);
     setDefaultTokenAmount('');
     setBatchProgress(0);
     setBatchStatus('idle');
@@ -561,49 +577,141 @@ const AdminPanel = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeSection]); // Only depend on activeSection to prevent infinite loops
 
-  // Fetch all issuers with stats
-  const fetchAllIssuers = useCallback(async () => {
-    if (!getIssuersWithStats) return;
-    
-    // Don't prevent refetch if already loading - just return
-    if (issuersLoading) return;
+  // Ref to track if fetch is in progress to prevent multiple simultaneous fetches
+  const isFetchingIssuersRef = React.useRef(false);
 
-    console.log('Fetching issuers...');
+  // Fetch all issuers with stats
+  const fetchAllIssuers = useCallback(async (forceRefresh = false) => {
+    console.log('[AdminPanel] fetchAllIssuers called', { 
+      forceRefresh, 
+      getIssuersWithStatsAvailable: !!getIssuersWithStats,
+      isFetching: isFetchingIssuersRef.current 
+    });
+
+    if (!getIssuersWithStats) {
+      const errorMsg = 'getIssuersWithStats function is not available. Please check your connection and ensure the contract is properly initialized.';
+      console.error('[AdminPanel]', errorMsg);
+      setIssuersError(errorMsg);
+      setIssuers([]);
+      return;
+    }
+
+    // Prevent multiple simultaneous fetches
+    if (isFetchingIssuersRef.current && !forceRefresh) {
+      console.log('[AdminPanel] Issuer fetch already in progress, skipping...');
+      return;
+    }
+
+    console.log('[AdminPanel] Starting issuer fetch...', { forceRefresh });
+    isFetchingIssuersRef.current = true;
     setIssuersLoading(true);
     setIssuersError('');
 
     try {
+      console.log('[AdminPanel] Calling getIssuersWithStats...');
+      const startTime = Date.now();
       const issuersData = await getIssuersWithStats();
-      console.log('Fetched issuers:', issuersData);
-      setIssuers(issuersData);
+      const fetchTime = Date.now() - startTime;
+      console.log('[AdminPanel] getIssuersWithStats completed', { 
+        fetchTime: `${fetchTime}ms`,
+        dataType: typeof issuersData,
+        isArray: Array.isArray(issuersData),
+        dataLength: Array.isArray(issuersData) ? issuersData.length : 'N/A',
+        data: issuersData
+      });
       
-      if (issuersData.length === 0) {
-        console.log('No issuers found - check if you have issued any diplomas or explicitly added issuers');
+      if (Array.isArray(issuersData)) {
+        console.log('[AdminPanel] Setting issuers state', { count: issuersData.length });
+        // Log first issuer structure to see what we're working with (avoid BigInt serialization issues)
+        if (issuersData.length > 0) {
+          const firstIssuer = issuersData[0];
+          console.log('[AdminPanel] First issuer sample:', {
+            address: firstIssuer.address,
+            dateAdded: firstIssuer.dateAdded,
+            isActive: firstIssuer.isActive,
+            diplomasIssued: firstIssuer.diplomasIssued,
+            isDeployer: firstIssuer.isDeployer,
+            keys: Object.keys(firstIssuer)
+          });
+        }
+        setIssuers(issuersData);
+        
+        if (issuersData.length === 0) {
+          console.log('[AdminPanel] No issuers found - this is normal if no issuers have been added yet');
+          setIssuersError(''); // Don't set error for empty list - show empty state instead
+        } else {
+          console.log('[AdminPanel] Successfully loaded issuers', issuersData);
+          console.log('[AdminPanel] First issuer sample:', issuersData[0]);
+          setIssuersError(''); // Clear error if we got data
+        }
+      } else {
+        // Safely stringify without BigInt issues
+        let dataStr = 'N/A';
+        try {
+          dataStr = JSON.stringify(issuersData, (key, value) => 
+            typeof value === 'bigint' ? value.toString() : value
+          );
+        } catch (e) {
+          dataStr = String(issuersData);
+        }
+        const errorMsg = `Invalid data format received. Expected array, got: ${typeof issuersData}. Data: ${dataStr}`;
+        console.error('[AdminPanel]', errorMsg);
+        setIssuersError('Invalid data format received from the API. Check console for details.');
+        setIssuers([]);
       }
     } catch (err) {
-      console.error('Error fetching issuers:', err);
-      setIssuersError(err.message || 'Failed to fetch issuers');
+      const errorMsg = err.message || 'Failed to fetch issuers. Please try refreshing.';
+      console.error('[AdminPanel] Error fetching issuers:', err);
+      console.error('[AdminPanel] Error stack:', err.stack);
+      setIssuersError(`${errorMsg}\n\nCheck browser console (F12) for more details.`);
+      setIssuers([]);
     } finally {
       setIssuersLoading(false);
+      isFetchingIssuersRef.current = false;
+      console.log('[AdminPanel] Fetch completed, loading state reset');
     }
-  }, [getIssuersWithStats, issuersLoading]);
+  }, [getIssuersWithStats]);
 
   // Track if we've fetched issuers for this section
   const fetchedIssuersRef = React.useRef(false);
 
+
   // Fetch issuers when section becomes active
   useEffect(() => {
+    console.log('[AdminPanel] useEffect triggered', { 
+      activeSection, 
+      fetched: fetchedIssuersRef.current,
+      loading: issuersLoading,
+      fetching: isFetchingIssuersRef.current,
+      hasFunction: !!getIssuersWithStats
+    });
+
     // Reset when switching away from issuers section
     if (activeSection !== 'issuers') {
+      if (fetchedIssuersRef.current) {
+        console.log('[AdminPanel] Switching away from issuers section, resetting ref');
+      }
       fetchedIssuersRef.current = false;
       return;
     }
 
     // Fetch when entering issuers section for the first time
-    if (activeSection === 'issuers' && !fetchedIssuersRef.current && !issuersLoading) {
-      console.log('Issuers section activated, fetching data...');
+    if (activeSection === 'issuers' && 
+        !fetchedIssuersRef.current && 
+        !issuersLoading && 
+        !isFetchingIssuersRef.current) {
+      if (!getIssuersWithStats) {
+        console.warn('[AdminPanel] Issuers section active but getIssuersWithStats is not available');
+        setIssuersError('getIssuersWithStats function is not available. Please check your connection and ensure the contract is properly initialized.');
+        return;
+      }
+      
+      console.log('[AdminPanel] Issuers section activated, fetching data...');
       fetchedIssuersRef.current = true;
-      fetchAllIssuers();
+      // Use setTimeout to ensure state is ready
+      setTimeout(() => {
+        fetchAllIssuers();
+      }, 100);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeSection]); // Only depend on activeSection to prevent infinite loops
@@ -663,6 +771,8 @@ const AdminPanel = ({
         ...prev,
         [key]: prev[key].filter(item => item !== value)
       }));
+    } else if (key === 'issuerAddress') {
+      setFilters(prev => ({ ...prev, [key]: null }));
     } else {
       setFilters(prev => ({ ...prev, [key]: key === 'validityFilter' ? 'all' : null }));
     }
@@ -1164,14 +1274,28 @@ const AdminPanel = ({
             <div className="issuers-list-section" style={{ marginBottom: '2rem' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
                 <h4>Current Issuers</h4>
-                <button
-                  className="btn btn-secondary"
-                  onClick={fetchAllIssuers}
-                  disabled={issuersLoading}
-                  title="Refresh issuer list"
-                >
-                  {issuersLoading ? 'Loading...' : 'Refresh'}
-                </button>
+                <div style={{ display: 'flex', gap: '0.5rem' }}>
+                  <button
+                    className="btn btn-secondary"
+                    onClick={() => {
+                      console.log('[AdminPanel] Manual refresh triggered');
+                      fetchedIssuersRef.current = false; // Reset to allow re-fetch
+                      setIssuersError(''); // Clear any previous errors
+                      fetchAllIssuers(true);
+                    }}
+                    disabled={issuersLoading || isFetchingIssuersRef.current}
+                    title="Refresh issuer list from blockchain events"
+                  >
+                    {issuersLoading ? (
+                      <>
+                        <span className="spinner"></span>
+                        Loading...
+                      </>
+                    ) : (
+                      '🔄 Refresh'
+                    )}
+                  </button>
+                </div>
               </div>
 
               {/* Loading State */}
@@ -1184,13 +1308,27 @@ const AdminPanel = ({
 
               {/* Error State */}
               {issuersError && !issuersLoading && (
-                <div className="alert alert-error">
-                  <p>{issuersError}</p>
+                <div className="alert alert-error" style={{ marginBottom: '1rem' }}>
+                  <h4 style={{ marginTop: 0, marginBottom: '0.5rem' }}>Error Loading Issuers</h4>
+                  <p style={{ whiteSpace: 'pre-wrap', marginBottom: '1rem' }}>{issuersError}</p>
                   <button 
                     className="btn btn-secondary" 
-                    onClick={fetchAllIssuers}
+                    onClick={() => {
+                      console.log('[AdminPanel] Retry button clicked');
+                      fetchedIssuersRef.current = false; // Reset to allow re-fetch
+                      setIssuersError(''); // Clear error before retry
+                      fetchAllIssuers(true);
+                    }}
+                    disabled={issuersLoading || isFetchingIssuersRef.current}
                   >
-                    Retry
+                    {issuersLoading ? (
+                      <>
+                        <span className="spinner"></span>
+                        Retrying...
+                      </>
+                    ) : (
+                      'Retry'
+                    )}
                   </button>
                 </div>
               )}
@@ -1280,9 +1418,21 @@ const AdminPanel = ({
               {/* Empty State */}
               {!issuersLoading && !issuersError && issuers.length === 0 && (
                 <div className="empty-state">
-                  <p>No issuers found. Add an issuer using the form below.</p>
+                  <h4>No Issuers Found</h4>
+                  <p>There are currently no issuers in the system. To add an issuer:</p>
+                  <ol style={{ textAlign: 'left', maxWidth: '600px', margin: '1rem auto' }}>
+                    <li>Enter a wallet address in the form below</li>
+                    <li>Click "Add Issuer" to grant ISSUER_ROLE</li>
+                    <li>Wait for the transaction to be confirmed</li>
+                    <li>Click "Refresh" to see the updated list</li>
+                  </ol>
+                  <p style={{ marginTop: '1rem', fontSize: '0.9em', color: '#666' }}>
+                    <strong>Note:</strong> Issuers are identified by checking blockchain events (RoleGranted events) and accounts that have issued diplomas. 
+                    If you just added an issuer, wait a few seconds and click Refresh.
+                  </p>
                 </div>
               )}
+
             </div>
 
             <h4 style={{ marginTop: '2rem', marginBottom: '1rem' }}>Add or Remove Issuer</h4>
@@ -1542,6 +1692,38 @@ const AdminPanel = ({
                       </div>
 
                       <div className="filter-group">
+                        <label>Issuer Address:</label>
+                        {filters.issuerAddress ? (
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                            <input
+                              type="text"
+                              value={filters.issuerAddress}
+                              readOnly
+                              style={{ flex: 1, padding: '6px', backgroundColor: '#f5f5f5', border: '1px solid #ddd', borderRadius: '4px' }}
+                            />
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-secondary"
+                              onClick={() => handleFilterChange('issuerAddress', null)}
+                              title="Clear issuer filter"
+                            >
+                              Clear
+                            </button>
+                          </div>
+                        ) : (
+                          <input
+                            type="text"
+                            placeholder="Filter by issuer address..."
+                            value=""
+                            readOnly
+                            style={{ padding: '6px', backgroundColor: '#f5f5f5', border: '1px solid #ddd', borderRadius: '4px', color: '#999' }}
+                          />
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="filter-row">
+                      <div className="filter-group">
                         <label>Sort By:</label>
                         <select
                           value={filters.sortBy}
@@ -1615,6 +1797,12 @@ const AdminPanel = ({
                           <button onClick={() => handleRemoveFilter('courses', course)}>✕</button>
                         </div>
                       ))}
+                      {filters.issuerAddress && (
+                        <div className="filter-chip">
+                          Issuer: {filters.issuerAddress.slice(0, 10)}...{filters.issuerAddress.slice(-8)}
+                          <button onClick={() => handleRemoveFilter('issuerAddress')}>✕</button>
+                        </div>
+                      )}
                     </div>
                   </div>
                 )}
