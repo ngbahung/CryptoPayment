@@ -1,6 +1,6 @@
 import { IPFS_GATEWAY, BACKEND_API_URL, ENCRYPTION_KEY } from '../utils/constants';
-import { decryptMetadata, isEncrypted } from './decryptionService.js';
-import { encryptMetadata } from './encryptionService.js';
+import { decryptMetadata, isEncrypted } from './decryptionService';
+import { encryptMetadata } from './encryptionService';
 
 /**
  * Check if backend server is available

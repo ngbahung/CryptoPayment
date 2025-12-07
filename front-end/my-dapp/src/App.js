@@ -20,7 +20,11 @@ const tabTitles = {
   'manage': 'Manage Issued - Diploma DApp',
   'view': 'My Diplomas - Diploma DApp',
   'verify': 'Verify Diploma - Diploma DApp',
-  'admin': 'Admin Panel - Diploma DApp',
+  'admin-distribute': 'Distribute Tokens - Admin - Diploma DApp',
+  'admin-pricing': 'Pricing - Admin - Diploma DApp',
+  'admin-issuers': 'Manage Issuers - Admin - Diploma DApp',
+  'admin-revoke': 'Revoke Diplomas - Admin - Diploma DApp',
+  'admin-diplomas': 'Manage Diplomas - Admin - Diploma DApp',
 };
 
 function App() {
@@ -34,7 +38,13 @@ function App() {
     const hashPath = hash.split('?')[0].replace('#', '').toLowerCase();
     
     // Valid tab IDs
-    const validTabs = ['approve', 'issue', 'batch', 'manage', 'view', 'verify', 'admin'];
+    const validTabs = ['approve', 'issue', 'batch', 'manage', 'view', 'verify', 'admin-distribute', 'admin-pricing', 'admin-issuers', 'admin-revoke', 'admin-diplomas'];
+    
+    // Handle legacy 'admin' hash - redirect to first admin tab
+    if (hashPath === 'admin') {
+      console.log('[App] Found legacy admin hash, redirecting to admin-distribute');
+      return 'admin-distribute';
+    }
     
     // If hash matches a valid tab, use it
     if (hashPath && validTabs.includes(hashPath)) {
@@ -100,14 +110,24 @@ function App() {
   } = useRoles(diplomaManagerContract, account);
 
   // Build tabs based on user roles
+  // Hide "Approve Tokens" and "My Diplomas" for users with special roles (admin/issuer)
+  // These features are only needed for regular users (students) who don't have special roles
+  // - "Approve Tokens": Students need to approve tokens to pay for diplomas
+  // - "My Diplomas": Students need to view their own diplomas
+  const hasSpecialRole = isAdmin || isIssuer;
   const tabs = [
-    { id: 'approve', label: '💰 Approve Tokens', visible: true },
+    { id: 'approve', label: '💰 Approve Tokens', visible: !hasSpecialRole },
     { id: 'issue', label: '🎓 Issue Diploma', visible: isIssuer, requiresRole: 'ISSUER' },
     { id: 'batch', label: '📚 Batch Issue', visible: isIssuer, requiresRole: 'ISSUER' },
     { id: 'manage', label: '📋 Manage Issued', visible: isIssuer, requiresRole: 'ISSUER' },
-    { id: 'view', label: '📜 My Diplomas', visible: true },
+    { id: 'view', label: '📜 My Diplomas', visible: !hasSpecialRole },
     { id: 'verify', label: '🔍 Verify', visible: true },
-    { id: 'admin', label: '⚙️ Admin', visible: isAdmin, requiresRole: 'ADMIN' },
+    // Admin tabs - moved from AdminPanel internal navigation
+    { id: 'admin-distribute', label: '💰 Distribute Tokens', visible: isAdmin, requiresRole: 'ADMIN' },
+    { id: 'admin-pricing', label: '💵 Pricing', visible: isAdmin, requiresRole: 'ADMIN' },
+    { id: 'admin-issuers', label: '👥 Manage Issuers', visible: isAdmin, requiresRole: 'ADMIN' },
+    { id: 'admin-revoke', label: '🚫 Revoke Diplomas', visible: isAdmin, requiresRole: 'ADMIN' },
+    { id: 'admin-diplomas', label: '📜 Manage Diplomas', visible: isAdmin, requiresRole: 'ADMIN' },
   ].filter(tab => tab.visible);
 
   // Update document title based on active tab
@@ -172,7 +192,7 @@ function App() {
       if (!currentTabExists && tabs.length > 0) {
         // Only switch if the current tab is truly not available
         // Check if it's a role-restricted tab that the user doesn't have access to
-        const restrictedTabs = ['issue', 'batch', 'manage', 'admin'];
+        const restrictedTabs = ['issue', 'batch', 'manage', 'admin-distribute', 'admin-pricing', 'admin-issuers', 'admin-revoke', 'admin-diplomas'];
         if (restrictedTabs.includes(activeTab)) {
           // User tried to access a restricted tab but doesn't have the role
           console.log(`[App] Tab ${activeTab} not available (no role), switching to ${tabs[0].id}`);
@@ -195,7 +215,7 @@ function App() {
     const handleHashChange = () => {
       const hash = window.location.hash;
       const hashPath = hash.split('?')[0].replace('#', '');
-      const validTabs = ['approve', 'issue', 'batch', 'manage', 'view', 'verify', 'admin'];
+      const validTabs = ['approve', 'issue', 'batch', 'manage', 'view', 'verify', 'admin-distribute', 'admin-pricing', 'admin-issuers', 'admin-revoke', 'admin-diplomas'];
       
       // If hash matches a valid tab and it's different from current, switch to it
       if (hashPath && validTabs.includes(hashPath) && hashPath !== activeTab) {
@@ -385,7 +405,12 @@ function App() {
                       />
                     )}
 
-                    {activeTab === 'admin' && (
+                    {/* Admin tabs - moved from AdminPanel internal navigation */}
+                    {(activeTab === 'admin-distribute' || 
+                      activeTab === 'admin-pricing' || 
+                      activeTab === 'admin-issuers' || 
+                      activeTab === 'admin-revoke' || 
+                      activeTab === 'admin-diplomas') && (
                       <AdminPanel
                         account={account}
                         isAdmin={isAdmin}
@@ -399,6 +424,7 @@ function App() {
                         getEDUBalance={getEDUBalance}
                         isCorrectNetwork={isCorrectNetwork}
                         getIssuersWithStats={getIssuersWithStats}
+                        activeSection={activeTab.replace('admin-', '')}
                       />
                     )}
                   </div>
