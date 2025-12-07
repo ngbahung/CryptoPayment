@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { formatTokenAmount } from '../utils/contractHelpers';
 import { fetchMetadataWithCache } from '../services/metadataCache';
 import { getEtherscanUrl } from '../utils/constants';
@@ -38,7 +38,7 @@ const ManageIssuedDiplomas = ({
   });
 
   // Load issued diplomas
-  const loadIssuedDiplomas = async () => {
+  const loadIssuedDiplomas = useCallback(async () => {
     if (!account || !isCorrectNetwork || !diplomaManagerContract) return;
 
     try {
@@ -138,25 +138,13 @@ const ManageIssuedDiplomas = ({
     } finally {
       setLoading(false);
     }
-<<<<<<< Updated upstream
-<<<<<<< Updated upstream
-<<<<<<< Updated upstream
-  };
-=======
   }, [account, isCorrectNetwork, diplomaManagerContract, web3]);
->>>>>>> Stashed changes
-=======
-  }, [account, isCorrectNetwork, diplomaManagerContract, web3]);
->>>>>>> Stashed changes
-=======
-  }, [account, isCorrectNetwork, diplomaManagerContract, web3]);
->>>>>>> Stashed changes
 
   useEffect(() => {
     if (isIssuer && isCorrectNetwork) {
       loadIssuedDiplomas();
     }
-  }, [account, isIssuer, isCorrectNetwork, diplomaManagerContract]);
+  }, [isIssuer, isCorrectNetwork, loadIssuedDiplomas]);
 
   const handleRevoke = async (tokenId) => {
     if (!window.confirm('Are you sure you want to revoke this diploma? This action cannot be undone.')) {
