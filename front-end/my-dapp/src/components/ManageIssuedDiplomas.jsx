@@ -140,7 +140,11 @@ const ManageIssuedDiplomas = ({
     }
 <<<<<<< Updated upstream
 <<<<<<< Updated upstream
+<<<<<<< Updated upstream
   };
+=======
+  }, [account, isCorrectNetwork, diplomaManagerContract, web3]);
+>>>>>>> Stashed changes
 =======
   }, [account, isCorrectNetwork, diplomaManagerContract, web3]);
 >>>>>>> Stashed changes
