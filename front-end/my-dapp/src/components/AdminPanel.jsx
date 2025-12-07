@@ -29,9 +29,9 @@ const AdminPanel = ({
   transferEDUTokens,
   getEDUBalance,
   isCorrectNetwork,
-  getIssuersWithStats
+  getIssuersWithStats,
+  activeSection = 'distribute' // Accept activeSection as prop (defaults to 'distribute' for backward compatibility)
 }) => {
-  const [activeSection, setActiveSection] = useState('distribute');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -250,8 +250,8 @@ const AdminPanel = ({
   const handleViewIssuerDiplomas = (issuerAddress) => {
     resetMessages();
     
-    // Switch to diplomas section
-    setActiveSection('diplomas');
+    // Navigate to diplomas section using hash (since activeSection is now a prop)
+    window.location.hash = '#admin-diplomas';
     
     // Set issuer filter
     setFilters(prev => ({ ...prev, issuerAddress: issuerAddress.toLowerCase() }));
@@ -826,39 +826,6 @@ const AdminPanel = ({
       <p className="section-description">
         Manage system settings, authorized issuers, and diplomas
       </p>
-
-      <div className="admin-nav">
-        <button
-          className={`admin-nav-btn ${activeSection === 'distribute' ? 'active' : ''}`}
-          onClick={() => setActiveSection('distribute')}
-        >
-          Distribute Tokens
-        </button>
-        <button
-          className={`admin-nav-btn ${activeSection === 'pricing' ? 'active' : ''}`}
-          onClick={() => setActiveSection('pricing')}
-        >
-          Pricing
-        </button>
-        <button
-          className={`admin-nav-btn ${activeSection === 'issuers' ? 'active' : ''}`}
-          onClick={() => setActiveSection('issuers')}
-        >
-          Manage Issuers
-        </button>
-        <button
-          className={`admin-nav-btn ${activeSection === 'revoke' ? 'active' : ''}`}
-          onClick={() => setActiveSection('revoke')}
-        >
-          Revoke Diplomas
-        </button>
-        <button
-          className={`admin-nav-btn ${activeSection === 'diplomas' ? 'active' : ''}`}
-          onClick={() => setActiveSection('diplomas')}
-        >
-          Manage Diplomas
-        </button>
-      </div>
 
       <div className="admin-content">
         {/* Token Distribution Section */}
