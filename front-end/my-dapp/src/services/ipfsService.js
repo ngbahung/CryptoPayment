@@ -1,5 +1,6 @@
 import { IPFS_GATEWAY, BACKEND_API_URL, ENCRYPTION_KEY } from '../utils/constants';
-import { decryptMetadata, isEncrypted } from './decryptionService';
+import { decryptMetadata, isEncrypted } from './decryptionService.js';
+import { encryptMetadata } from './encryptionService.js';
 
 /**
  * Check if backend server is available
@@ -88,12 +89,27 @@ export const uploadMetadataToIPFS = async (metadata) => {
   try {
     console.log('Uploading metadata to IPFS:', metadata.name);
     
+    // Check if encryption key is available
+    if (!ENCRYPTION_KEY) {
+      throw new Error('ENCRYPTION_KEY is not set. Please set REACT_APP_ENCRYPTION_KEY environment variable.');
+    }
+    
+    // Encrypt metadata before sending (end-to-end encryption)
+    console.log('🔒 Encrypting metadata on client before upload...');
+    const encryptedData = await encryptMetadata(metadata, ENCRYPTION_KEY);
+    
+    // Prepare encrypted payload
+    const encryptedPayload = {
+      encrypted: true,
+      data: encryptedData,
+    };
+    
     const response = await fetch(`${BACKEND_API_URL}/upload-metadata`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify(metadata),
+      body: JSON.stringify(encryptedPayload),
     });
     
     if (!response.ok) {
@@ -165,11 +181,32 @@ export const fetchFromIPFS = async (cid) => {
       
       try {
         console.log('🔓 Decrypting metadata from IPFS...');
+        if (!ENCRYPTION_KEY) {
+          throw new Error('ENCRYPTION_KEY is not set. Please set REACT_APP_ENCRYPTION_KEY environment variable.');
+        }
+        // Log key info for debugging (without exposing the full key)
+        if (process.env.NODE_ENV === 'development') {
+          console.log(`🔑 Using encryption key (length: ${ENCRYPTION_KEY.length})`);
+        }
         const decrypted = await decryptMetadata(data.data, ENCRYPTION_KEY);
         console.log('✅ Metadata decrypted successfully');
         return decrypted;
       } catch (decryptError) {
         console.error('❌ Failed to decrypt metadata:', decryptError);
+        // Provide additional diagnostic info
+        if (process.env.NODE_ENV === 'development') {
+          console.error('🔍 Diagnostic info:');
+          console.error(`   - Encryption key present: ${!!ENCRYPTION_KEY}`);
+          console.error(`   - Encryption key length: ${ENCRYPTION_KEY ? ENCRYPTION_KEY.length : 0}`);
+          console.error(`   - Encrypted data length: ${data.data ? data.data.length : 0}`);
+          console.error('');
+          console.error('💡 Troubleshooting steps:');
+          console.error('   1. Verify REACT_APP_ENCRYPTION_KEY in .env matches backend ENCRYPTION_KEY');
+          console.error('   2. Check for extra spaces, quotes, or newlines in the key');
+          console.error('   3. Restart dev server after changing .env file');
+          console.error('   4. If data was encrypted before Dec 7, 2025, it may need re-encryption');
+          console.error('   5. Try encrypting new test data to verify current setup works');
+        }
         throw new Error(`Failed to decrypt metadata: ${decryptError.message}`);
       }
     }
