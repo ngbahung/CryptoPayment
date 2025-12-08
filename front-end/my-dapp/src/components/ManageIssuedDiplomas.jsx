@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { formatTokenAmount } from '../utils/contractHelpers';
 import { fetchMetadataWithCache } from '../services/metadataCache';
 import { getEtherscanUrl } from '../utils/constants';
 import { 
@@ -146,36 +145,37 @@ const ManageIssuedDiplomas = ({
     }
   }, [isIssuer, isCorrectNetwork, loadIssuedDiplomas]);
 
-  const handleRevoke = async (tokenId) => {
-    if (!window.confirm('Are you sure you want to revoke this diploma? This action cannot be undone.')) {
-      return;
-    }
+  // handleRevoke function commented out - Revoke button is hidden for Issuer Role
+  // const handleRevoke = async (tokenId) => {
+  //   if (!window.confirm('Are you sure you want to revoke this diploma? This action cannot be undone.')) {
+  //     return;
+  //   }
 
-    try {
-      setLoading(true);
-      setError('');
-      setSuccess('');
+  //   try {
+  //     setLoading(true);
+  //     setError('');
+  //     setSuccess('');
 
-      await revokeDiploma(tokenId);
+  //     await revokeDiploma(tokenId);
       
-      setSuccess(`Diploma #${tokenId} has been revoked successfully`);
+  //     setSuccess(`Diploma #${tokenId} has been revoked successfully`);
       
-      // Reload diplomas
-      await loadIssuedDiplomas();
+  //     // Reload diplomas
+  //     await loadIssuedDiplomas();
       
-      // Close details modal if open
-      if (selectedDiploma?.tokenId === tokenId) {
-        setShowDetails(false);
-        setSelectedDiploma(null);
-      }
+  //     // Close details modal if open
+  //     if (selectedDiploma?.tokenId === tokenId) {
+  //       setShowDetails(false);
+  //       setSelectedDiploma(null);
+  //     }
 
-    } catch (err) {
-      console.error('Error revoking diploma:', err);
-      setError('Failed to revoke diploma: ' + err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
+  //   } catch (err) {
+  //     console.error('Error revoking diploma:', err);
+  //     setError('Failed to revoke diploma: ' + err.message);
+  //   } finally {
+  //     setLoading(false);
+  //   }
+  // };
 
   const handleViewDetails = (diploma) => {
     setSelectedDiploma(diploma);
@@ -411,7 +411,8 @@ const ManageIssuedDiplomas = ({
                   >
                     View Details
                   </button>
-                  {diploma.isValid && (
+                  {/* Revoke button hidden for Issuer Role */}
+                  {/* {diploma.isValid && (
                     <button
                       type="button"
                       className="btn btn-danger btn-sm"
@@ -420,7 +421,7 @@ const ManageIssuedDiplomas = ({
                     >
                       Revoke
                     </button>
-                  )}
+                  )} */}
                 </div>
               </div>
             ))}
@@ -499,7 +500,8 @@ const ManageIssuedDiplomas = ({
                 </div>
               </div>
 
-              {selectedDiploma.isValid && (
+              {/* Revoke button hidden for Issuer Role */}
+              {/* {selectedDiploma.isValid && (
                 <div className="modal-actions">
                   <button
                     type="button"
@@ -513,7 +515,7 @@ const ManageIssuedDiplomas = ({
                     Revoke This Diploma
                   </button>
                 </div>
-              )}
+              )} */}
             </div>
           </div>
         </div>
