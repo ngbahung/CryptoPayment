@@ -190,7 +190,7 @@ const useWallet = () => {
     };
 
     autoConnect();
-  }, [isMetaMaskInstalled]); // Only run once on mount
+  }, [isMetaMaskInstalled, connectWallet]); // Only run once on mount
 
   return {
     account,

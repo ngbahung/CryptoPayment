@@ -8,18 +8,11 @@ dotenv.config();
 export default defineConfig({
   plugins: [hardhatToolboxMochaEthersPlugin],
   solidity: {
-    profiles: {
-      default: {
-        version: "0.8.28",
-      },
-      production: {
-        version: "0.8.28",
-        settings: {
-          optimizer: {
-            enabled: true,
-            runs: 200,
-          },
-        },
+    version: "0.8.28",
+    settings: {
+      optimizer: {
+        enabled: true,
+        runs: 200,
       },
     },
   },
@@ -39,5 +32,16 @@ export default defineConfig({
       accounts: process.env.SEPOLIA_PRIVATE_KEY ? [process.env.SEPOLIA_PRIVATE_KEY] : [],
     },
   },
-  // etherscan and gasReporter configs are handled by plugins in Hardhat v3
+  verify: {
+    // Etherscan is the only target we care about, so disable auto-submission to other explorers
+    blockscout: {
+      enabled: false,
+    },
+    etherscan: {
+      apiKey: process.env.ETHERSCAN_API_KEY || "",
+    },
+    sourcify: {
+      enabled: false,
+    },
+  },
 });

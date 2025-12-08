@@ -1,5 +1,5 @@
 {
-  "address": "0x3764df1ACf72a20ab4a5440297d76f8E1570F4EB",
+  "address": "0x290Cdd0f02559c6Fb94Ecb70Aec54be66Ea51EEB",
   "abi": [
     {
       "type": "constructor",
@@ -511,6 +511,40 @@
     },
     {
       "type": "function",
+      "name": "batchIssueDiploma",
+      "constant": false,
+      "payable": false,
+      "inputs": [
+        {
+          "type": "address[]",
+          "name": "recipients"
+        },
+        {
+          "type": "string[]",
+          "name": "metadataURIs"
+        },
+        {
+          "type": "uint16[]",
+          "name": "graduationYears"
+        },
+        {
+          "type": "uint8[]",
+          "name": "majorCodes"
+        },
+        {
+          "type": "uint16[]",
+          "name": "studentIds"
+        }
+      ],
+      "outputs": [
+        {
+          "type": "uint256[]",
+          "name": ""
+        }
+      ]
+    },
+    {
+      "type": "function",
       "name": "diplomaInfo",
       "constant": true,
       "stateMutability": "view",
@@ -533,6 +567,45 @@
         {
           "type": "bool",
           "name": "isValid"
+        },
+        {
+          "type": "uint16",
+          "name": "graduationYear"
+        },
+        {
+          "type": "uint8",
+          "name": "majorCode"
+        },
+        {
+          "type": "uint16",
+          "name": "studentId"
+        }
+      ]
+    },
+    {
+      "type": "function",
+      "name": "generateTokenId",
+      "constant": true,
+      "stateMutability": "pure",
+      "payable": false,
+      "inputs": [
+        {
+          "type": "uint16",
+          "name": "graduationYear"
+        },
+        {
+          "type": "uint8",
+          "name": "majorCode"
+        },
+        {
+          "type": "uint16",
+          "name": "studentId"
+        }
+      ],
+      "outputs": [
+        {
+          "type": "uint256",
+          "name": ""
         }
       ]
     },
@@ -583,6 +656,18 @@
             {
               "type": "bool",
               "name": "isValid"
+            },
+            {
+              "type": "uint16",
+              "name": "graduationYear"
+            },
+            {
+              "type": "uint8",
+              "name": "majorCode"
+            },
+            {
+              "type": "uint16",
+              "name": "studentId"
             }
           ]
         }
@@ -697,6 +782,18 @@
         {
           "type": "string",
           "name": "metadataURI"
+        },
+        {
+          "type": "uint16",
+          "name": "graduationYear"
+        },
+        {
+          "type": "uint8",
+          "name": "majorCode"
+        },
+        {
+          "type": "uint16",
+          "name": "studentId"
         }
       ],
       "outputs": [
@@ -972,6 +1069,25 @@
       "outputs": [
         {
           "type": "uint256",
+          "name": ""
+        }
+      ]
+    },
+    {
+      "type": "function",
+      "name": "tokenIdExists",
+      "constant": true,
+      "stateMutability": "view",
+      "payable": false,
+      "inputs": [
+        {
+          "type": "uint256",
+          "name": "tokenId"
+        }
+      ],
+      "outputs": [
+        {
+          "type": "bool",
           "name": ""
         }
       ]

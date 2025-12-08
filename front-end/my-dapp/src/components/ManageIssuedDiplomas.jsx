@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { formatTokenAmount } from '../utils/contractHelpers';
 import { fetchMetadataWithCache } from '../services/metadataCache';
 import { getEtherscanUrl } from '../utils/constants';
 import { 
@@ -137,7 +138,7 @@ const ManageIssuedDiplomas = ({
     } finally {
       setLoading(false);
     }
-  }, [account, isCorrectNetwork, diplomaManagerContract]);
+  }, [account, isCorrectNetwork, diplomaManagerContract, web3]);
 
   useEffect(() => {
     if (isIssuer && isCorrectNetwork) {

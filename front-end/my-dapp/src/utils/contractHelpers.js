@@ -73,6 +73,29 @@ export const parseTokenAmount = (amount, decimals = 18) => {
 };
 
 /**
+ * Compare two wei amounts (as strings)
+ * @param {string|number} amount1 - First amount in wei
+ * @param {string|number} amount2 - Second amount in wei
+ * @returns {number} -1 if amount1 < amount2, 0 if equal, 1 if amount1 > amount2
+ */
+export const compareWeiAmounts = (amount1, amount2) => {
+  const str1 = amount1.toString();
+  const str2 = amount2.toString();
+  
+  // Remove leading zeros for accurate comparison
+  const num1 = str1.replace(/^0+/, '') || '0';
+  const num2 = str2.replace(/^0+/, '') || '0';
+  
+  // Compare lengths first (longer = bigger)
+  if (num1.length !== num2.length) {
+    return num1.length > num2.length ? 1 : -1;
+  }
+  
+  // If same length, compare digit by digit
+  return num1.localeCompare(num2);
+};
+
+/**
  * Wait for transaction with user-friendly status
  * @param {Web3} web3 - Web3 instance
  * @param {Promise} txPromise - Transaction promise (send() call)

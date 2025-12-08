@@ -5,13 +5,68 @@ import { getEtherscanUrl } from '../utils/constants';
 
 const VerifyDiploma = ({ 
   verifyDiploma,
-  isCorrectNetwork 
+  isCorrectNetwork,
+  account 
 }) => {
   const [tokenId, setTokenId] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [verificationResult, setVerificationResult] = useState(null);
   const [metadata, setMetadata] = useState(null);
+
+  // Auto-verify function using useCallback to avoid dependency issues
+  const handleAutoVerify = React.useCallback(async (id) => {
+    if (!id || parseInt(id) <= 0) return;
+
+    setLoading(true);
+    setError('');
+    setVerificationResult(null);
+    setMetadata(null);
+
+    try {
+      const result = await verifyDiploma(parseInt(id));
+      setVerificationResult(result);
+
+      // Fetch metadata from IPFS
+      if (result.metadataURI) {
+        try {
+          const metadataJson = await fetchFromIPFS(result.metadataURI);
+          const parsed = parseDiplomaMetadata(metadataJson);
+          setMetadata(parsed);
+        } catch (metaErr) {
+          console.error('Error fetching metadata:', metaErr);
+        }
+      }
+    } catch (err) {
+      console.error('Verification error:', err);
+      setError(err.message || 'Failed to verify diploma. Token ID may not exist.');
+    } finally {
+      setLoading(false);
+    }
+  }, [verifyDiploma]);
+
+  // Parse URL parameters and auto-verify if tokenId is provided
+  React.useEffect(() => {
+    const parseUrlParams = () => {
+      // Parse hash parameters (e.g., #verify?tokenId=123)
+      const hash = window.location.hash;
+      if (!hash.includes('?')) return;
+
+      const queryString = hash.split('?')[1];
+      const params = new URLSearchParams(queryString);
+      const urlTokenId = params.get('tokenId');
+
+      if (urlTokenId && isCorrectNetwork) {
+        setTokenId(urlTokenId);
+        // Auto-verify after a short delay to ensure component is mounted
+        setTimeout(() => {
+          handleAutoVerify(urlTokenId);
+        }, 500);
+      }
+    };
+
+    parseUrlParams();
+  }, [isCorrectNetwork, handleAutoVerify]);
 
   const handleVerify = async (e) => {
     e.preventDefault();
@@ -59,11 +114,12 @@ const VerifyDiploma = ({
     });
   };
 
-  if (!isCorrectNetwork) {
+  // Only show network warning if connected but on wrong network
+  if (account && !isCorrectNetwork) {
     return (
       <div className="verify-diploma">
         <div className="alert alert-warning">
-          <p>⚠️ Please switch to Sepolia network to verify diplomas</p>
+          <p>Please switch to Sepolia network to verify diplomas</p>
         </div>
       </div>
     );
@@ -71,7 +127,7 @@ const VerifyDiploma = ({
 
   return (
     <div className="verify-diploma">
-      <h2>🔍 Verify Diploma</h2>
+      <h2>Verify Diploma</h2>
       <p className="section-description">
         Enter a diploma token ID to verify its authenticity on the blockchain
       </p>
@@ -109,7 +165,6 @@ const VerifyDiploma = ({
 
       {error && (
         <div className="alert alert-error">
-          <div className="error-icon">❌</div>
           <div>
             <h3>Verification Failed</h3>
             <p>{error}</p>
@@ -120,9 +175,6 @@ const VerifyDiploma = ({
       {verificationResult && (
         <div className={`verification-result ${verificationResult.isValid ? 'valid' : 'invalid'}`}>
           <div className="result-header">
-            <div className="status-icon">
-              {verificationResult.isValid ? '✅' : '⚠️'}
-            </div>
             <div className="status-text">
               <h3>
                 {verificationResult.isValid ? 'Valid Diploma' : 'Invalid / Revoked Diploma'}
@@ -228,7 +280,7 @@ const VerifyDiploma = ({
                 rel="noopener noreferrer"
                 className="btn btn-secondary"
               >
-                View on Etherscan →
+                View on Etherscan
               </a>
             </div>
           </div>
