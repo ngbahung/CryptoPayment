@@ -1,6 +1,6 @@
 const express = require('express');
 const multer = require('multer');
-const { uploadFile, uploadJSON } = require('../services/pinataService');
+const { uploadFile, uploadJSON, testAuthentication } = require('../services/pinataService');
 const { validateFileUpload, validateMetadata, sanitizeFileName } = require('../middleware/validation');
 const { uploadLimiter, metadataLimiter } = require('../middleware/rateLimiter');
 const { config } = require('../config/config');
@@ -29,17 +29,22 @@ const upload = multer({
  * Upload diploma file (PDF/image) to IPFS
  */
 router.post('/upload-diploma', uploadLimiter, upload.single('file'), validateFileUpload, async (req, res, next) => {
+  const startTime = Date.now();
   try {
     const file = req.file;
     const sanitizedFileName = sanitizeFileName(file.originalname);
 
-    console.log(`📤 Uploading diploma file: ${sanitizedFileName} (${file.size} bytes)`);
+    console.log(`📤 [${req.id}] Uploading diploma file: ${sanitizedFileName} (${(file.size / 1024).toFixed(2)} KB)`);
 
     // Upload to IPFS via Pinata
     const result = await uploadFile(file, sanitizedFileName);
 
+    const duration = Date.now() - startTime;
+    console.log(`✅ [${req.id}] Upload completed in ${duration}ms`);
+
     res.json({
       success: true,
+      requestId: req.id,
       cid: result.cid,
       fileName: sanitizedFileName,
       fileSize: file.size,
@@ -47,9 +52,10 @@ router.post('/upload-diploma', uploadLimiter, upload.single('file'), validateFil
       timestamp: result.timestamp,
       ipfsUrl: `ipfs://${result.cid}`,
       gatewayUrl: `https://gateway.pinata.cloud/ipfs/${result.cid}`,
+      uploadDuration: duration,
     });
   } catch (error) {
-    console.error('Error in upload-diploma route:', error);
+    console.error(`❌ [${req.id}] Error in upload-diploma route:`, error);
     next(error);
   }
 });
@@ -59,38 +65,67 @@ router.post('/upload-diploma', uploadLimiter, upload.single('file'), validateFil
  * Upload diploma metadata JSON to IPFS
  */
 router.post('/upload-metadata', metadataLimiter, express.json(), validateMetadata, async (req, res, next) => {
+  const startTime = Date.now();
   try {
     const metadata = req.body;
 
-    console.log(`📤 Uploading metadata: ${metadata.name}`);
+    console.log(`📤 [${req.id}] Uploading metadata: ${metadata.name}`);
 
     // Upload metadata to IPFS via Pinata
     const result = await uploadJSON(metadata);
 
+    const duration = Date.now() - startTime;
+    console.log(`✅ [${req.id}] Metadata upload completed in ${duration}ms`);
+
     res.json({
       success: true,
+      requestId: req.id,
       cid: result.cid,
       metadata: metadata,
       timestamp: result.timestamp,
       ipfsUrl: `ipfs://${result.cid}`,
       gatewayUrl: `https://gateway.pinata.cloud/ipfs/${result.cid}`,
+      uploadDuration: duration,
     });
   } catch (error) {
-    console.error('Error in upload-metadata route:', error);
+    console.error(`❌ [${req.id}] Error in upload-metadata route:`, error);
     next(error);
   }
 });
 
 /**
  * GET /api/health
- * Health check endpoint
+ * Enhanced health check endpoint
  */
-router.get('/health', (req, res) => {
-  res.json({
-    success: true,
-    message: 'API is running',
-    timestamp: new Date().toISOString(),
-  });
+router.get('/health', async (req, res) => {
+  try {
+    // Test Pinata connection
+    const pinataStatus = await testAuthentication();
+
+    res.json({
+      success: true,
+      status: 'healthy',
+      timestamp: new Date().toISOString(),
+      uptime: Math.floor(process.uptime()),
+      memory: {
+        used: Math.round(process.memoryUsage().heapUsed / 1024 / 1024),
+        total: Math.round(process.memoryUsage().heapTotal / 1024 / 1024),
+        unit: 'MB',
+      },
+      services: {
+        pinata: pinataStatus ? 'connected' : 'disconnected',
+      },
+      version: '1.0.0',
+    });
+  } catch (error) {
+    console.error('❌ Health check failed:', error);
+    res.status(503).json({
+      success: false,
+      status: 'unhealthy',
+      error: error.message,
+      timestamp: new Date().toISOString(),
+    });
+  }
 });
 
 module.exports = router;
