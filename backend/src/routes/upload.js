@@ -69,19 +69,21 @@ router.post('/upload-metadata', metadataLimiter, express.json(), validateMetadat
   try {
     const metadata = req.body;
 
-    console.log(`📤 [${req.id}] Uploading metadata: ${metadata.name}`);
+    // Log appropriate message based on encryption status
+    if (metadata.encrypted === true) {
+      console.log(`📤 Uploading encrypted metadata (end-to-end encryption)`);
+    } else {
+      console.log(`📤 Uploading metadata: ${metadata.name || 'unnamed'}`);
+    }
 
     // Upload metadata to IPFS via Pinata
     const result = await uploadJSON(metadata);
 
-    const duration = Date.now() - startTime;
-    console.log(`✅ [${req.id}] Metadata upload completed in ${duration}ms`);
-
+    // Return only CID and related info (not metadata for security)
     res.json({
       success: true,
       requestId: req.id,
       cid: result.cid,
-      metadata: metadata,
       timestamp: result.timestamp,
       ipfsUrl: `ipfs://${result.cid}`,
       gatewayUrl: `https://gateway.pinata.cloud/ipfs/${result.cid}`,

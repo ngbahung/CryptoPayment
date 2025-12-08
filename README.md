@@ -117,6 +117,21 @@ You'll need Sepolia ETH for:
 
 ## 📦 Deployment
 
+### Production Deployment với Metadata Encryption
+
+Để deploy ứng dụng lên production với metadata encryption:
+
+📚 **Xem hướng dẫn chi tiết:**
+- [`DEPLOYMENT_ENCRYPTION.md`](./DEPLOYMENT_ENCRYPTION.md) - Hướng dẫn đầy đủ
+- [`DEPLOYMENT_QUICK_START.md`](./DEPLOYMENT_QUICK_START.md) - Quick start guide
+- [`DEPLOYMENT_CHECKLIST.md`](./DEPLOYMENT_CHECKLIST.md) - Checklist để theo dõi
+
+**Tóm tắt nhanh:**
+1. Tạo encryption key: `openssl rand -base64 32`
+2. Deploy backend trên Render - thêm `ENCRYPTION_KEY`
+3. Deploy frontend trên Vercel - thêm `REACT_APP_ENCRYPTION_KEY`
+4. Cập nhật CORS và test
+
 ### Step 1: Deploy Smart Contracts
 
 ```bash
